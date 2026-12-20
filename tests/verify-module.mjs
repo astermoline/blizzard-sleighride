@@ -37,6 +37,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 test("module.json manifest strictly targets Foundry v14 & dnd5e >= 6.0.0 with zero external deps", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "module.json"), "utf8"));
   assert.equal(manifest.id, MODULE_ID);
+  assert.match(manifest.version, /^\d+\.\d+\.\d+/);
+  for (const field of ["url", "manifest", "download"]) {
+    assert.equal(typeof manifest[field], "string", `${field} must be a string`);
+    assert.ok(manifest[field].startsWith("https://"), `${field} must be an https:// URL`);
+    assert.ok(!manifest[field].includes("#{"), `${field} must not contain unreplaced tokens`);
+  }
   assert.equal(manifest.compatibility.minimum, "14");
   assert.equal(manifest.compatibility.verified, "14");
   assert.deepEqual(manifest.relationships.requires, []);
@@ -47,6 +53,23 @@ test("module.json manifest strictly targets Foundry v14 & dnd5e >= 6.0.0 with ze
   for (const relPath of [...manifest.esmodules, ...manifest.styles, ...manifest.languages.map((l) => l.path)]) {
     assert.ok(fs.existsSync(path.join(ROOT, relPath)), `Referenced file missing: ${relPath}`);
   }
+});
+
+test("release workflow uses non-deprecated actions and packages assets & languages with manifest URLs", () => {
+  const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/main.yml"), "utf8");
+  assert.ok(workflow.includes("actions/checkout@v7"), "workflow must use actions/checkout@v7");
+  for (const deprecated of [
+    "actions/checkout@v3",
+    "battila7/get-version-action",
+    "cschleiden/replace-tokens",
+    "::set-output"
+  ]) {
+    assert.ok(!workflow.includes(deprecated), `workflow must not reference deprecated ${deprecated}`);
+  }
+  assert.ok(workflow.includes("assets"), "workflow must package assets");
+  assert.ok(workflow.includes("languages"), "workflow must package languages");
+  assert.ok(workflow.includes(".download"), "workflow must populate .download in module.json");
+  assert.ok(workflow.includes(".manifest"), "workflow must populate .manifest in module.json");
 });
 
 test("all bundled default art assets exist on disk", () => {
