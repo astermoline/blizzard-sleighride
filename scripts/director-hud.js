@@ -1,6 +1,7 @@
 import {
   BANDS,
   MODULE_ID,
+  MODULE_VERSION,
   SLEIGH_GEOMETRY,
   STAGE_META,
   STAGES,
@@ -106,6 +107,7 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
     const scene = this.activeScene;
+    context.moduleVersion = MODULE_VERSION;
     context.hasViewedScene = Boolean(canvas?.scene);
     context.hasActiveScene = Boolean(scene);
 
@@ -248,13 +250,14 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
     const state = buildLaunchState(launchSpeed, Date.now());
     await scene.setFlag(MODULE_ID, "conveyor", state);
 
+    const launchDC = STAGE_META[STAGES.SECTION_1].basePilotDC;
     await ChatMessage.create({
       speaker: { alias: "Blizzard Sleighride — Launch!" },
       content: `
         <div class="blizzard-card blizzard-card--launch">
           <header><i class="fa-solid fa-rocket"></i> <strong>Sleigh Launched Off the Snowglobe Edge!</strong></header>
           <p>The runners scream down the frosted timber launch deck and pierce the crystalline glass rim into the <strong>Outer Void (Section 1)</strong>!</p>
-          <p class="blizzard-hint">Initial Launch Piloting Check: [[/check skill=ani dc=12]] or [[/check skill=ath dc=12]]</p>
+          <p class="blizzard-hint">Initial Launch Piloting Check: [[/check skill=ani dc=${launchDC}]] or [[/check skill=ath dc=${launchDC}]]</p>
         </div>
       `
     });
@@ -362,22 +365,22 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
           <div class="form-fields">
             <select name="blueprintKey">
               <optgroup label="Targetable Obstacles">
-                <option value="crackedIceberg">Cracked Iceberg (1-Lane, AC 13, 30 HP)</option>
-                <option value="massiveIceShard">Massive Ice Shard (2-Lane, AC 14, 45 HP)</option>
+                <option value="crackedIceberg">Cracked Iceberg (1-Lane, AC 14, 55 HP)</option>
+                <option value="massiveIceShard">Massive Ice Shard (2-Lane, AC 15, 90 HP)</option>
                 <option value="driftingIceFloe">Drifting Ice Floe (Outrider Platform)</option>
               </optgroup>
               <optgroup label="Mirror-Mirage Hazards (Viggo Truesight)">
                 <option value="illusoryIceWall">Illusory Ice Wall (Harmless Mirage)</option>
-                <option value="cloakedObsidianSpire">Cloaked Obsidian Spire (Hidden)</option>
+                <option value="cloakedObsidianSpire">Cloaked Obsidian Spire (Hidden, AC 16, 70 HP)</option>
               </optgroup>
-              <optgroup label="Storm Aerial Monsters (Sections 3–4)">
-                <option value="frostPeryton">Frost-Winged Peryton (CR 4)</option>
-                <option value="mirrorHawk">Mirror-Hawk (CR 3)</option>
+              <optgroup label="Storm Aerial Monsters (Sections 2–4)">
+                <option value="frostPeryton">Frost-Winged Peryton (CR 8)</option>
+                <option value="mirrorHawk">Mirror-Hawk (CR 7)</option>
               </optgroup>
               <optgroup label="Corrupted Reindeer Bosses">
-                <option value="corruptedDasher">Corrupted Dasher (CR 8 — Section 1)</option>
-                <option value="corruptedDancer">Corrupted Dancer (CR 8 — Section 2)</option>
-                <option value="corruptedRudolph">Corrupted Rudolph (CR 9 — Section 3)</option>
+                <option value="corruptedDasher">Corrupted Dasher (CR 12 — Section 1)</option>
+                <option value="corruptedDancer">Corrupted Dancer (CR 13 — Section 2)</option>
+                <option value="corruptedRudolph">Corrupted Rudolph (CR 15 — Section 3)</option>
               </optgroup>
             </select>
           </div>
@@ -483,6 +486,6 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
   }
 
   static async _onProvisionActors() {
-    await ensureEncounterActors();
+    await ensureEncounterActors(this.activeScene, { notifyIfUnchanged: true });
   }
 }

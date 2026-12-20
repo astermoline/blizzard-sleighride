@@ -1,4 +1,5 @@
 export const MODULE_ID = "blizzard-sleighride";
+export const MODULE_VERSION = "0.1.4";
 
 export const SCENE_WIDTH = 2500;
 export const SCENE_HEIGHT = 2500;
@@ -330,12 +331,12 @@ export const DEFAULT_ART_PATHS = Object.freeze({
   section4: `modules/${MODULE_ID}/assets/bg/section-4-maelstrom-gauntlet.png`,
   finalLanding: `modules/${MODULE_ID}/assets/bg/final-section-landing-pad.png`,
 
-  sleighBody: `modules/${MODULE_ID}/assets/vehicle/sleigh-compact-5seat.png`,
-  reindeerBase: `modules/${MODULE_ID}/assets/vehicle/reindeer-base.png`,
-  reindeerFlank: `modules/${MODULE_ID}/assets/vehicle/reindeer-flank-saddle.png`,
-  reindeerDasher: `modules/${MODULE_ID}/assets/vehicle/reindeer-dasher.png`,
-  reindeerDancer: `modules/${MODULE_ID}/assets/vehicle/reindeer-dancer.png`,
-  reindeerRudolph: `modules/${MODULE_ID}/assets/vehicle/reindeer-rudolph.png`,
+  sleighBody: `modules/${MODULE_ID}/assets/vehicle/sleigh-compact-5seat-v2.png`,
+  reindeerBase: `modules/${MODULE_ID}/assets/vehicle/reindeer-base-v2.png`,
+  reindeerFlank: `modules/${MODULE_ID}/assets/vehicle/reindeer-flank-saddle-v2.png`,
+  reindeerDasher: `modules/${MODULE_ID}/assets/vehicle/reindeer-dasher-v2.png`,
+  reindeerDancer: `modules/${MODULE_ID}/assets/vehicle/reindeer-dancer-v2.png`,
+  reindeerRudolph: `modules/${MODULE_ID}/assets/vehicle/reindeer-rudolph-v2.png`,
 
   corruptedDasher: `modules/${MODULE_ID}/assets/tokens/corrupted-dasher.png`,
   corruptedDancer: `modules/${MODULE_ID}/assets/tokens/corrupted-dancer.png`,

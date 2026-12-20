@@ -2,7 +2,7 @@
   {{#unless hasActiveScene}}
     <div class="blizzard-empty">
       <div class="blizzard-empty__icon"><i class="fa-solid fa-sleigh"></i></div>
-      <h3>Blizzard Sleighride Encounter</h3>
+      <h3>Blizzard Sleighride Encounter <span class="blizzard-meta">v{{moduleVersion}}</span></h3>
       <p>The current scene is not an active Stationary Sleigh Treadmill scene.</p>
       <div class="blizzard-btn-row">
         <button type="button" class="blizzard-btn blizzard-btn--primary" data-action="createScene">
@@ -20,7 +20,7 @@
     <div class="blizzard-panel">
       <div class="blizzard-panel__header">
         <span class="blizzard-badge blizzard-badge--stage">{{stageLabel}}</span>
-        <span class="blizzard-meta">Patch #{{encounter.patchCount}} &bull; {{reindeer.count}}/9 Reindeer</span>
+        <span class="blizzard-meta">v{{moduleVersion}} &bull; Patch #{{encounter.patchCount}} &bull; {{reindeer.count}}/9 Reindeer</span>
       </div>
 
       <div class="blizzard-stage-track">

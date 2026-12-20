@@ -206,8 +206,8 @@ export async function syncVehicleAndHarnessTiles(scene) {
         existing.y !== spec.y ||
         existing.width !== spec.width ||
         existing.height !== spec.height ||
-        existing.anchorX !== spec.anchorX ||
-        existing.anchorY !== spec.anchorY ||
+        (existing.anchorX ?? 0.5) !== spec.anchorX ||
+        (existing.anchorY ?? 0.5) !== spec.anchorY ||
         existing.texture?.src !== src ||
         existing.locked !== true;
       if (needsUpdate) {

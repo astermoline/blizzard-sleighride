@@ -3,6 +3,7 @@ import {
   GRID_SIZE,
   LANE_WIDTH_COLS,
   MODULE_ID,
+  MODULE_VERSION,
   NUM_LANES,
   SLEIGH_GEOMETRY,
   STAGE_META,
@@ -105,130 +106,149 @@ export function computePilotCheckSummary(stageId, encounter) {
 const BLUEPRINTS_BY_KEY = new Map(buildActorBlueprints().map((b) => [b.key, b]));
 
 /**
- * Ensure all targetable dnd5e v6.1.2 encounter Actors exist in the World (under folder "Blizzard Sleighride")
- * and automatically upgrade older Actors / already-spawned unlinked creature tokens that lack items/activities.
+ * Ensure all targetable dnd5e v6.1.2 encounter Actors exist in the World (under folder "Blizzard Sleighride"),
+ * automatically re-home orphaned root actors into that folder, and upgrade older Actors / already-spawned
+ * unlinked creature tokens that lack items/activities.
  */
-export async function ensureEncounterActors(scene = null) {
-  let folder = game.folders.find((f) => f.type === "Actor" && f.name === ACTOR_FOLDER_NAME);
-  if (!folder) {
-    folder = await Folder.create({
-      name: ACTOR_FOLDER_NAME,
-      type: "Actor",
-      color: "#1e5b8c"
-    });
-  }
+export async function ensureEncounterActors(scene = null, { notifyIfUnchanged = false } = {}) {
+  try {
+    let folder = game.folders.find((f) => f.type === "Actor" && f.name === ACTOR_FOLDER_NAME);
+    if (!folder) {
+      folder = await Folder.create({
+        name: ACTOR_FOLDER_NAME,
+        type: "Actor",
+        color: "#1e5b8c"
+      });
+    }
 
-  const created = [];
-  const upgraded = [];
-  const actorsByKey = new Map();
-  const blueprints = buildActorBlueprints();
+    const created = [];
+    const upgraded = [];
+    const rehomed = [];
+    const actorsByKey = new Map();
+    const blueprints = buildActorBlueprints();
 
-  for (const bp of blueprints) {
-    const img = getArtPath(bp.artKey);
-    let actor = game.actors.find(
-      (a) => a.getFlag(MODULE_ID, "blueprintKey") === bp.key || a.name === bp.name
-    );
+    for (const bp of blueprints) {
+      const img = getArtPath(bp.artKey);
+      let actor = game.actors.find(
+        (a) => a.getFlag(MODULE_ID, "blueprintKey") === bp.key || a.name === bp.name
+      );
 
-    if (!actor) {
-      const data = foundry.utils.deepClone(bp.actorData);
-      data.img = img;
-      data.folder = folder.id;
-      data.items = foundry.utils.deepClone(bp.items ?? []);
-      data.prototypeToken = {
-        name: bp.mirageType === "illusoryWall" ? "Glacial Ice Barrier" : bp.name,
-        width: bp.tokenWidth,
-        height: bp.tokenHeight,
-        texture: { src: img },
-        disposition: bp.role === "floe" ? CONST.TOKEN_DISPOSITIONS.NEUTRAL : CONST.TOKEN_DISPOSITIONS.HOSTILE,
-        displayBars: bp.role === "floe" ? CONST.TOKEN_DISPLAY_MODES.NONE : CONST.TOKEN_DISPLAY_MODES.ALWAYS,
-        bar1: { attribute: "attributes.hp" },
-        actorLink: false,
-        flags: {
+      if (!actor) {
+        const data = foundry.utils.deepClone(bp.actorData);
+        data.img = img;
+        data.folder = folder.id;
+        data.items = foundry.utils.deepClone(bp.items ?? []);
+        data.prototypeToken = {
+          name: bp.mirageType === "illusoryWall" ? "Glacial Ice Barrier" : bp.name,
+          width: bp.tokenWidth,
+          height: bp.tokenHeight,
+          texture: { src: img },
+          disposition: bp.role === "floe" ? CONST.TOKEN_DISPOSITIONS.NEUTRAL : CONST.TOKEN_DISPOSITIONS.HOSTILE,
+          displayBars: bp.role === "floe" ? CONST.TOKEN_DISPLAY_MODES.NONE : CONST.TOKEN_DISPLAY_MODES.ALWAYS,
+          bar1: { attribute: "attributes.hp" },
+          actorLink: false,
+          flags: {
+            [MODULE_ID]: {
+              blueprintKey: bp.key,
+              entityRole: bp.role,
+              mirageType: bp.mirageType ?? null,
+              bossId: bp.bossId ?? null,
+              collisionDamage: bp.collisionDamage ?? null,
+              collisionType: bp.collisionType ?? null,
+              collisionSaveDC: bp.collisionSaveDC ?? null
+            }
+          }
+        };
+        data.flags = {
           [MODULE_ID]: {
             blueprintKey: bp.key,
             entityRole: bp.role,
-            mirageType: bp.mirageType ?? null,
-            bossId: bp.bossId ?? null,
-            collisionDamage: bp.collisionDamage ?? null,
-            collisionType: bp.collisionType ?? null,
-            collisionSaveDC: bp.collisionSaveDC ?? null
+            blueprintVersion: BLUEPRINT_VERSION
           }
+        };
+        actor = await Actor.create(data);
+        created.push(actor.name);
+      } else {
+        const needsStatUpgrade =
+          actor.getFlag(MODULE_ID, "blueprintVersion") !== BLUEPRINT_VERSION ||
+          ((bp.items?.length ?? 0) > 0 && actor.items.size === 0);
+        const needsRehome = actor.folder?.id !== folder.id;
+
+        if (needsStatUpgrade) {
+          await actor.update({
+            system: foundry.utils.deepClone(bp.actorData.system),
+            folder: folder.id,
+            [`flags.${MODULE_ID}.blueprintKey`]: bp.key,
+            [`flags.${MODULE_ID}.entityRole`]: bp.role,
+            [`flags.${MODULE_ID}.blueprintVersion`]: BLUEPRINT_VERSION
+          });
+          const oldSeededIds = actor.items
+            .filter((item) => item.getFlag(MODULE_ID, "seededItem") === true)
+            .map((item) => item.id);
+          if (oldSeededIds.length) {
+            await actor.deleteEmbeddedDocuments("Item", oldSeededIds);
+          }
+          if (bp.items?.length) {
+            await actor.createEmbeddedDocuments("Item", foundry.utils.deepClone(bp.items));
+          }
+          upgraded.push(actor.name);
+        } else if (needsRehome) {
+          await actor.update({ folder: folder.id });
+          rehomed.push(actor.name);
         }
-      };
-      data.flags = {
-        [MODULE_ID]: {
-          blueprintKey: bp.key,
-          entityRole: bp.role,
-          blueprintVersion: BLUEPRINT_VERSION
+      }
+      actorsByKey.set(bp.key, actor);
+    }
+
+    // Also backfill already-spawned unlinked tokens on the active scene if their synthetic actor has no items
+    const targetScene = scene ?? globalThis.canvas?.scene;
+    if (targetScene?.tokens) {
+      let tokensUpgraded = 0;
+      for (const tok of targetScene.tokens) {
+        if (tok.actorLink || !tok.actor) continue;
+        const bpKey = tok.getFlag(MODULE_ID, "blueprintKey");
+        const bp = bpKey
+          ? BLUEPRINTS_BY_KEY.get(bpKey)
+          : blueprints.find((candidate) => candidate.name === tok.name);
+        if (!bp || !(bp.items?.length > 0) || tok.actor.items.size > 0) continue;
+
+        const sysData = foundry.utils.deepClone(bp.actorData.system);
+        const currentHp = tok.actor.system?.attributes?.hp?.value;
+        if (typeof currentHp === "number" && sysData.attributes?.hp) {
+          sysData.attributes.hp.value = Math.min(sysData.attributes.hp.max, Math.max(0, currentHp));
         }
-      };
-      actor = await Actor.create(data);
-      created.push(actor.name);
-    } else {
-      const needsUpgrade =
-        actor.getFlag(MODULE_ID, "blueprintVersion") !== BLUEPRINT_VERSION ||
-        ((bp.items?.length ?? 0) > 0 && actor.items.size === 0);
-      if (needsUpgrade) {
-        await actor.update({
-          system: foundry.utils.deepClone(bp.actorData.system),
-          folder: folder.id,
+        await tok.actor.update({
+          system: sysData,
           [`flags.${MODULE_ID}.blueprintKey`]: bp.key,
           [`flags.${MODULE_ID}.entityRole`]: bp.role,
           [`flags.${MODULE_ID}.blueprintVersion`]: BLUEPRINT_VERSION
         });
-        const oldSeededIds = actor.items
-          .filter((item) => item.getFlag(MODULE_ID, "seededItem") === true)
-          .map((item) => item.id);
-        if (oldSeededIds.length) {
-          await actor.deleteEmbeddedDocuments("Item", oldSeededIds);
-        }
-        if (bp.items?.length) {
-          await actor.createEmbeddedDocuments("Item", foundry.utils.deepClone(bp.items));
-        }
-        upgraded.push(actor.name);
+        await tok.actor.createEmbeddedDocuments("Item", foundry.utils.deepClone(bp.items));
+        tokensUpgraded++;
+      }
+      if (tokensUpgraded > 0) {
+        upgraded.push(`${tokensUpgraded} active scene token(s)`);
       }
     }
-    actorsByKey.set(bp.key, actor);
-  }
 
-  // Also backfill already-spawned unlinked tokens on the active scene if their synthetic actor has no items
-  const targetScene = scene ?? globalThis.canvas?.scene;
-  if (targetScene?.tokens) {
-    let tokensUpgraded = 0;
-    for (const tok of targetScene.tokens) {
-      if (tok.actorLink || !tok.actor) continue;
-      const bpKey = tok.getFlag(MODULE_ID, "blueprintKey");
-      const bp = bpKey
-        ? BLUEPRINTS_BY_KEY.get(bpKey)
-        : blueprints.find((candidate) => candidate.name === tok.name);
-      if (!bp || !(bp.items?.length > 0) || tok.actor.items.size > 0) continue;
-
-      const sysData = foundry.utils.deepClone(bp.actorData.system);
-      const currentHp = tok.actor.system?.attributes?.hp?.value;
-      if (typeof currentHp === "number" && sysData.attributes?.hp) {
-        sysData.attributes.hp.value = Math.min(sysData.attributes.hp.max, Math.max(0, currentHp));
-      }
-      await tok.actor.update({
-        system: sysData,
-        [`flags.${MODULE_ID}.blueprintKey`]: bp.key,
-        [`flags.${MODULE_ID}.entityRole`]: bp.role,
-        [`flags.${MODULE_ID}.blueprintVersion`]: BLUEPRINT_VERSION
-      });
-      await tok.actor.createEmbeddedDocuments("Item", foundry.utils.deepClone(bp.items));
-      tokensUpgraded++;
+    if (created.length) {
+      ui.notifications?.info(`Provisioned ${created.length} dnd5e v6.1.2 Blizzard Sleighride Actor(s) in "${ACTOR_FOLDER_NAME}".`);
     }
-    if (tokensUpgraded > 0) {
-      upgraded.push(`${tokensUpgraded} active scene token(s)`);
+    if (upgraded.length) {
+      ui.notifications?.info(`Upgraded Blizzard Sleighride statblocks & abilities: ${upgraded.join(", ")}.`);
     }
+    if (rehomed.length) {
+      ui.notifications?.info(`Moved ${rehomed.length} orphaned Actor(s) back into "${ACTOR_FOLDER_NAME}".`);
+    }
+    if (notifyIfUnchanged && !created.length && !upgraded.length && !rehomed.length) {
+      ui.notifications?.info(`All ${blueprints.length} Blizzard Sleighride Actors (v${MODULE_VERSION}) are ready in folder "${ACTOR_FOLDER_NAME}".`);
+    }
+    return actorsByKey;
+  } catch (err) {
+    console.error(`${MODULE_ID} | ensureEncounterActors failed:`, err);
+    ui.notifications?.error(`Blizzard Sleighride: Failed to provision/upgrade Actors — ${err.message ?? err}`);
+    return new Map();
   }
-
-  if (created.length) {
-    ui.notifications.info(`Provisioned ${created.length} dnd5e v6.1.2 Blizzard Sleighride Actor(s).`);
-  }
-  if (upgraded.length) {
-    ui.notifications.info(`Upgraded Blizzard Sleighride statblocks & abilities: ${upgraded.join(", ")}.`);
-  }
-  return actorsByKey;
 }
 
 /**

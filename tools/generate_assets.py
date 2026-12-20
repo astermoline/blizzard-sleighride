@@ -1068,12 +1068,12 @@ def main() -> None:
         print(f"  Saved {path.relative_to(ROOT)} ({tiles[key].size[0]}x{tiles[key].size[1]}, {kb:.0f} KB)")
 
     print("\nGenerating sleigh & reindeer harness tiles...")
-    build_sleigh_art().save(VEH_DIR / "sleigh-compact-5seat.png", "PNG")
-    build_reindeer_tile("base").save(VEH_DIR / "reindeer-base.png", "PNG")
-    build_reindeer_tile("flank").save(VEH_DIR / "reindeer-flank-saddle.png", "PNG")
-    build_reindeer_tile("dasher").save(VEH_DIR / "reindeer-dasher.png", "PNG")
-    build_reindeer_tile("dancer").save(VEH_DIR / "reindeer-dancer.png", "PNG")
-    build_reindeer_tile("rudolph").save(VEH_DIR / "reindeer-rudolph.png", "PNG")
+    build_sleigh_art().save(VEH_DIR / "sleigh-compact-5seat-v2.png", "PNG")
+    build_reindeer_tile("base").save(VEH_DIR / "reindeer-base-v2.png", "PNG")
+    build_reindeer_tile("flank").save(VEH_DIR / "reindeer-flank-saddle-v2.png", "PNG")
+    build_reindeer_tile("dasher").save(VEH_DIR / "reindeer-dasher-v2.png", "PNG")
+    build_reindeer_tile("dancer").save(VEH_DIR / "reindeer-dancer-v2.png", "PNG")
+    build_reindeer_tile("rudolph").save(VEH_DIR / "reindeer-rudolph-v2.png", "PNG")
 
     print("Generating corrupted reindeer boss & aerial monster tokens...")
     build_boss_token((14, 24, 48), (64, 224, 255), (34, 52, 82), (140, 244, 255), "stag").save(

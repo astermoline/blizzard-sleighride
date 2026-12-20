@@ -1,13 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import {
   DEFAULT_ART_PATHS,
   GRID_SIZE,
   MODULE_ID,
+  MODULE_VERSION,
   SCENE_HEIGHT,
   SEAT_DEFINITIONS,
   STAGE_META,
@@ -41,6 +44,7 @@ test("module.json manifest strictly targets Foundry v14 & dnd5e >= 6.0.0 with ze
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "module.json"), "utf8"));
   assert.equal(manifest.id, MODULE_ID);
   assert.match(manifest.version, /^\d+\.\d+\.\d+/);
+  assert.equal(manifest.version, MODULE_VERSION, "MODULE_VERSION must match module.json version");
   for (const field of ["url", "manifest", "download"]) {
     assert.equal(typeof manifest[field], "string", `${field} must be a string`);
     assert.ok(manifest[field].startsWith("https://"), `${field} must be an https:// URL`);
@@ -58,7 +62,7 @@ test("module.json manifest strictly targets Foundry v14 & dnd5e >= 6.0.0 with ze
   }
 });
 
-test("release workflow uses non-deprecated actions and packages assets & languages with manifest URLs", () => {
+test("release workflow uses non-deprecated actions and invokes cache-busting package_release.mjs", () => {
   const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/main.yml"), "utf8");
   assert.ok(workflow.includes("actions/checkout@v7"), "workflow must use actions/checkout@v7");
   for (const deprecated of [
@@ -69,10 +73,79 @@ test("release workflow uses non-deprecated actions and packages assets & languag
   ]) {
     assert.ok(!workflow.includes(deprecated), `workflow must not reference deprecated ${deprecated}`);
   }
-  assert.ok(workflow.includes("assets"), "workflow must package assets");
-  assert.ok(workflow.includes("languages"), "workflow must package languages");
-  assert.ok(workflow.includes(".download"), "workflow must populate .download in module.json");
-  assert.ok(workflow.includes(".manifest"), "workflow must populate .manifest in module.json");
+  assert.ok(workflow.includes("tools/package_release.mjs"), "workflow must invoke tools/package_release.mjs");
+});
+
+test("package_release.mjs emits versioned JS/CSS/HBS/v2-PNG archive with no unversioned scripts", () => {
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "blizzard-pkg-test-"));
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        path.join(ROOT, "tools", "package_release.mjs"),
+        "--repo",
+        "astermoline/blizzard-sleighride",
+        "--tag",
+        `v${MODULE_VERSION}`,
+        "--version",
+        MODULE_VERSION,
+        "--out-dir",
+        outDir
+      ],
+      { stdio: "pipe" }
+    );
+
+    const outManifest = JSON.parse(fs.readFileSync(path.join(outDir, "module.json"), "utf8"));
+    assert.equal(outManifest.version, MODULE_VERSION);
+    assert.deepEqual(outManifest.esmodules, [`scripts/module-${MODULE_VERSION}.js`]);
+    assert.deepEqual(outManifest.styles, [`styles/module-${MODULE_VERSION}.css`]);
+    assert.equal(
+      outManifest.manifest,
+      "https://github.com/astermoline/blizzard-sleighride/releases/latest/download/module.json"
+    );
+    assert.equal(
+      outManifest.download,
+      `https://github.com/astermoline/blizzard-sleighride/releases/download/v${MODULE_VERSION}/module.zip`
+    );
+
+    const entries = execFileSync("unzip", ["-Z1", path.join(outDir, "module.zip")], { encoding: "utf8" })
+      .trim()
+      .split("\n");
+    const entrySet = new Set(entries);
+
+    for (const required of [
+      `${MODULE_ID}/module.json`,
+      `${MODULE_ID}/scripts/module-${MODULE_VERSION}.js`,
+      `${MODULE_ID}/scripts/actor-blueprints-${MODULE_VERSION}.js`,
+      `${MODULE_ID}/styles/module-${MODULE_VERSION}.css`,
+      `${MODULE_ID}/templates/director-hud-${MODULE_VERSION}.hbs`,
+      `${MODULE_ID}/assets/vehicle/sleigh-compact-5seat-v2.png`,
+      `${MODULE_ID}/languages/en.json`
+    ]) {
+      assert.ok(entrySet.has(required), `module.zip missing ${required}`);
+    }
+    assert.ok(!entrySet.has(`${MODULE_ID}/scripts/module.js`), "module.zip must not contain unversioned module.js");
+    assert.ok(!entrySet.has(`${MODULE_ID}/styles/module.css`), "module.zip must not contain unversioned module.css");
+    assert.ok(!entrySet.has(`${MODULE_ID}/templates/director-hud.hbs`), "module.zip must not contain unversioned director-hud.hbs");
+
+    const innerModuleJs = execFileSync(
+      "unzip",
+      ["-p", path.join(outDir, "module.zip"), `${MODULE_ID}/scripts/module-${MODULE_VERSION}.js`],
+      { encoding: "utf8" }
+    );
+    assert.ok(innerModuleJs.includes(`./constants-${MODULE_VERSION}.js`), "relative imports must be rewritten");
+    const innerHudJs = execFileSync(
+      "unzip",
+      ["-p", path.join(outDir, "module.zip"), `${MODULE_ID}/scripts/director-hud-${MODULE_VERSION}.js`],
+      { encoding: "utf8" }
+    );
+    assert.ok(
+      innerHudJs.includes(`templates/director-hud-${MODULE_VERSION}.hbs`),
+      "template path must be rewritten"
+    );
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
 });
 
 test("all bundled default art assets exist on disk", () => {

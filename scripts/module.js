@@ -1,4 +1,4 @@
-import { MODULE_ID } from "./constants.js";
+import { MODULE_ID, MODULE_VERSION } from "./constants.js";
 import { BlizzardConveyorLayer } from "./conveyor-layer.js";
 import { BlizzardDirectorHUD } from "./director-hud.js";
 import {
@@ -99,7 +99,16 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", () => {
-  console.log(`${MODULE_ID} | Ready on Foundry v${game.version} / dnd5e v${game.system.version}`);
+  const installedVersion = game.modules.get(MODULE_ID)?.version;
+  console.log(
+    `${MODULE_ID} | Loaded JS v${MODULE_VERSION} (manifest v${installedVersion}) on Foundry v${game.version} / dnd5e v${game.system.version}`
+  );
+  if (installedVersion && installedVersion !== MODULE_VERSION) {
+    ui.notifications?.warn(
+      `Blizzard Sleighride: Browser cache loaded older scripts (v${MODULE_VERSION}) while v${installedVersion} is installed. Press Ctrl+Shift+R (Cmd+Shift+R) to hard-refresh!`,
+      { permanent: true }
+    );
+  }
   if (game.user?.isGM && canvas.scene?.getFlag(MODULE_ID, "active")) {
     getDirectorHud().render({ force: true });
   }

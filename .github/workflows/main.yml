@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing GitHub Release tag to build and upload assets for (e.g. v0.1.0)"
+        description: "Existing GitHub Release tag to build and upload assets for (e.g. v0.1.4)"
         required: true
         type: string
 
@@ -42,54 +42,17 @@ jobs:
       - name: Run Module Verification Suite
         run: node --test tests/verify-module.mjs
 
-      - name: Populate Release Manifest Fields
+      - name: Package Versioned Release Artifacts
         env:
           REPO: ${{ github.repository }}
           TAG: ${{ steps.meta.outputs.tag }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          PROJECT_URL="https://github.com/${REPO}"
-          LATEST_MANIFEST_URL="https://github.com/${REPO}/releases/latest/download/module.json"
-          DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG}/module.zip"
-
-          jq \
-            --arg version "${VERSION}" \
-            --arg url "${PROJECT_URL}" \
-            --arg manifest "${LATEST_MANIFEST_URL}" \
-            --arg download "${DOWNLOAD_URL}" \
-            '.version = $version | .url = $url | .manifest = $manifest | .download = $download' \
-            module.json > module.json.tmp
-          mv module.json.tmp module.json
-
-      - name: Create Module Archive
-        run: |
-          MODULE_ID="$(jq -r '.id' module.json)"
-          STAGE_DIR="$(mktemp -d)"
-          mkdir -p "${STAGE_DIR}/${MODULE_ID}"
-
-          cp -r \
-            module.json \
-            README.md \
-            LICENSE \
-            assets \
-            languages \
-            scripts \
-            styles \
-            templates \
-            "${STAGE_DIR}/${MODULE_ID}/"
-
-          if [ -d packs ]; then
-            cp -r packs "${STAGE_DIR}/${MODULE_ID}/"
-          fi
-
-          (cd "${STAGE_DIR}" && zip -rq "${GITHUB_WORKSPACE}/module.zip" "${MODULE_ID}")
-          rm -rf "${STAGE_DIR}"
-
-          unzip -l ./module.zip \
-            "${MODULE_ID}/module.json" \
-            "${MODULE_ID}/languages/en.json" \
-            "${MODULE_ID}/templates/director-hud.hbs" \
-            "${MODULE_ID}/assets/bg/section-1-outer-void.png" >/dev/null
+          node tools/package_release.mjs \
+            --repo "${REPO}" \
+            --tag "${TAG}" \
+            --version "${VERSION}" \
+            --out-dir "${GITHUB_WORKSPACE}"
 
       - name: Upload Release Artifacts
         env:

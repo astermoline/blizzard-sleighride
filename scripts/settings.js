@@ -64,13 +64,29 @@ export function registerSettings(onArtOrDisplayChanged) {
   }
 }
 
+const LEGACY_VEHICLE_PATHS = Object.freeze({
+  sleighBody: `modules/${MODULE_ID}/assets/vehicle/sleigh-compact-5seat.png`,
+  reindeerBase: `modules/${MODULE_ID}/assets/vehicle/reindeer-base.png`,
+  reindeerFlank: `modules/${MODULE_ID}/assets/vehicle/reindeer-flank-saddle.png`,
+  reindeerDasher: `modules/${MODULE_ID}/assets/vehicle/reindeer-dasher.png`,
+  reindeerDancer: `modules/${MODULE_ID}/assets/vehicle/reindeer-dancer.png`,
+  reindeerRudolph: `modules/${MODULE_ID}/assets/vehicle/reindeer-rudolph.png`
+});
+
 /**
  * Resolve an art asset path from module settings with fallback to bundled default.
+ * Automatically redirects legacy unversioned v0.1.1 vehicle PNG paths to the v2 sprites.
  */
 export function getArtPath(key) {
   try {
     const val = game.settings.get(MODULE_ID, `art_${key}`);
-    if (typeof val === "string" && val.trim().length > 0) return val.trim();
+    if (typeof val === "string" && val.trim().length > 0) {
+      const trimmed = val.trim();
+      if (LEGACY_VEHICLE_PATHS[key] && trimmed === LEGACY_VEHICLE_PATHS[key]) {
+        return DEFAULT_ART_PATHS[key];
+      }
+      return trimmed;
+    }
   } catch {
     // Setting not registered yet (e.g. unit test environment)
   }
