@@ -33,6 +33,7 @@ import {
   evaluateStageGate,
   getTokenOccupiedLanes
 } from "../scripts/encounter-engine.js";
+import { BLUEPRINT_VERSION, buildActorBlueprints } from "../scripts/actor-blueprints.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -327,9 +328,9 @@ test("stage progression gates, reindeer bonuses, pilot check DC, & multi-lane ha
     rescued: { dasher: true, dancer: true, rudolph: false }
   };
   const pilot = computePilotCheckSummary(STAGES.SECTION_3, enc);
-  assert.equal(pilot.baseDC, 15);
+  assert.equal(pilot.baseDC, 19);
   assert.equal(pilot.damagedRunner, true);
-  assert.equal(pilot.effectiveDC, 19); // 15 + 2 crosswind + 2 damaged runner
+  assert.equal(pilot.effectiveDC, 23); // 19 + 2 crosswind + 2 damaged runner
   assert.equal(pilot.reindeerBonus, 4);
   assert.equal(pilot.miloBonus, 2);
   assert.equal(pilot.totalBonus, 6);
@@ -338,4 +339,105 @@ test("stage progression gates, reindeer bonuses, pilot check DC, & multi-lane ha
   const lanes = getTokenOccupiedLanes({ x: 600, width: 7 });
   assert.deepEqual(lanes, [1, 2]);
   assert.equal(getReindeerStatus({ dasher: true, dancer: true, rudolph: true }).pilotingBonus, 6);
+});
+
+test("dnd5e v6.1.2 actor blueprints include full CR 12-16 statblocks, legendary actions, rollable weapon/save activities, and valid 16-char IDs", () => {
+  assert.ok(BLUEPRINT_VERSION >= 3, "BLUEPRINT_VERSION must be >= 3");
+  const blueprints = buildActorBlueprints();
+  assert.equal(blueprints.length, 10, "expected all 10 encounter blueprints");
+
+  const byKey = new Map(blueprints.map((b) => [b.key, b]));
+  const creatureKeys = ["frostPeryton", "mirrorHawk", "corruptedDasher", "corruptedDancer", "corruptedRudolph"];
+  const bossKeys = ["corruptedDasher", "corruptedDancer", "corruptedRudolph"];
+  const idPattern = /^[A-Za-z0-9]{16}$/;
+  const allActivityIds = new Set();
+
+  for (const bp of blueprints) {
+    assert.ok(Array.isArray(bp.items), `${bp.key} must have an items array`);
+    for (const item of bp.items) {
+      assert.equal(item.flags?.[MODULE_ID]?.seededItem, true, `${bp.key}/${item.name} must carry seededItem flag`);
+      const activities = item.system?.activities ?? {};
+      for (const [actKey, act] of Object.entries(activities)) {
+        assert.match(actKey, idPattern, `${bp.key}/${item.name} activity key must be 16 alphanumeric chars`);
+        assert.equal(act._id, actKey, `${bp.key}/${item.name} activity _id must match its map key`);
+        assert.ok(!allActivityIds.has(actKey), `duplicate activity ID ${actKey}`);
+        allActivityIds.add(actKey);
+      }
+    }
+  }
+
+  for (const key of creatureKeys) {
+    const bp = byKey.get(key);
+    assert.ok(bp, `missing creature blueprint ${key}`);
+    const sys = bp.actorData.system;
+
+    for (const ab of ["str", "dex", "con", "int", "wis", "cha"]) {
+      assert.equal(typeof sys.abilities?.[ab]?.value, "number", `${key} missing ability ${ab}`);
+    }
+    const saveProfs = Object.values(sys.abilities).filter((a) => a.proficient === 1).length;
+    assert.ok(saveProfs >= 2, `${key} must have at least 2 saving throw proficiencies`);
+    assert.ok(Object.keys(sys.skills ?? {}).length >= 3, `${key} must define skill proficiencies`);
+    assert.ok(Object.keys(sys.attributes?.senses?.ranges ?? {}).length >= 1, `${key} must define senses.ranges`);
+
+    assert.ok(bp.items.length >= 5, `${key} must have at least 5 embedded items`);
+    assert.ok(bp.items.some((i) => i.type === "feat" && i.name === "Multiattack"), `${key} must include Multiattack`);
+
+    const weapons = bp.items.filter((i) => i.type === "weapon");
+    assert.ok(weapons.length >= 2, `${key} must have at least 2 weapon attacks`);
+    for (const w of weapons) {
+      assert.equal(w.system.type.value, "natural");
+      assert.equal(w.system.equipped, true);
+      assert.ok(w.system.damage.base.number > 0, `${key}/${w.name} must have base damage dice`);
+      const acts = Object.values(w.system.activities);
+      assert.ok(acts.some((a) => a.type === "attack"), `${key}/${w.name} must have an attack activity`);
+    }
+
+    const saveFeats = bp.items.filter(
+      (i) => i.type === "feat" && Object.values(i.system.activities ?? {}).some((a) => a.type === "save")
+    );
+    assert.ok(saveFeats.length >= 1, `${key} must have at least 1 save activity feature`);
+    for (const sf of saveFeats) {
+      for (const act of Object.values(sf.system.activities).filter((a) => a.type === "save")) {
+        assert.equal(act.save.dc.calculation, "", `${key}/${sf.name} must use flat DC calculation`);
+        assert.match(act.save.dc.formula, /^\d+$/, `${key}/${sf.name} must have numeric save DC`);
+      }
+    }
+
+    const traits = bp.items.filter((i) => i.type === "feat" && i.system.properties?.includes("trait"));
+    assert.ok(traits.length >= 2, `${key} must have at least 2 passive trait features`);
+    if (bossKeys.includes(key)) {
+      assert.ok(
+        traits.some((t) => t.name.includes("Obsidian Mirror-Splinter")),
+        `${key} must include Obsidian Mirror-Splinter cure trait`
+      );
+    }
+  }
+
+  for (const key of ["crackedIceberg", "massiveIceShard", "cloakedObsidianSpire"]) {
+    const bp = byKey.get(key);
+    assert.ok(bp, `missing hazard blueprint ${key}`);
+    assert.ok(bp.items.some((i) => i.name === "Sleigh Collision Impact"), `${key} missing collision save feature`);
+  }
+
+  // Verify escalating CR 12 -> CR 16 scaling for a large Level 12 party
+  assert.equal(byKey.get("mirrorHawk").actorData.system.details.cr, 7);
+  assert.equal(byKey.get("frostPeryton").actorData.system.details.cr, 8);
+  const dasherCR = byKey.get("corruptedDasher").actorData.system.details.cr;
+  const dancerCR = byKey.get("corruptedDancer").actorData.system.details.cr;
+  const rudolphCR = byKey.get("corruptedRudolph").actorData.system.details.cr;
+  assert.equal(dasherCR, 12);
+  assert.equal(dancerCR, 13);
+  assert.equal(rudolphCR, 15);
+  assert.ok(dasherCR < dancerCR && dancerCR < rudolphCR, "boss CRs must escalate across stages");
+
+  for (const key of bossKeys) {
+    const bp = byKey.get(key);
+    const res = bp.actorData.system.resources;
+    assert.ok(res?.legres?.max >= 2, `${key} must have at least 2 Legendary Resistances`);
+    assert.ok(res?.legact?.max >= 2, `${key} must have at least 2 Legendary Actions`);
+    const legActs = bp.items.flatMap((i) =>
+      Object.values(i.system.activities ?? {}).filter((a) => a.activation?.type === "legendary")
+    );
+    assert.ok(legActs.length >= 2, `${key} must define at least 2 legendary action activities`);
+  }
 });

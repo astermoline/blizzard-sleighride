@@ -10,6 +10,7 @@ import {
   colToLane,
   laneToCol
 } from "./constants.js";
+import { BLUEPRINT_VERSION, buildActorBlueprints } from "./actor-blueprints.js";
 import { getArtPath } from "./settings.js";
 import {
   advanceLookoutRiderIfSeated,
@@ -101,332 +102,13 @@ export function computePilotCheckSummary(stageId, encounter) {
   };
 }
 
-/**
- * Canonical Actor Blueprints for dnd5e v6.1.2 (Foundry v14).
- */
-function buildActorBlueprints() {
-  const splinterCureHtml = `
-    <p><strong>Obsidian Mirror-Splinter (Corruption Cure):</strong> A jagged shard of cursed mirror-ice is lodged in this stag's brow. The stag can be purified and hitched to the sleigh by any of the following:</p>
-    <ul>
-      <li>While the stag is <em>Grappled</em>, <em>Restrained</em>, or <em>Prone</em>, succeed on a DC 16 check: [[/check skill=slt dc=16]], [[/check skill=med dc=16]], or [[/check skill=ani dc=16]] to extract the splinter.</li>
-      <li>Cast <em>Remove Curse</em> or <em>Greater Restoration</em> on the stag.</li>
-      <li>Reduce the stag to <strong>0 HP non-lethally</strong> to knock it out and shatter the mirror-splinter.</li>
-    </ul>
-  `;
-
-  return [
-    {
-      key: "crackedIceberg",
-      name: "Cracked Iceberg (1-Lane)",
-      artKey: "crackedIceberg",
-      role: "obstacle",
-      tokenWidth: 3,
-      tokenHeight: 2,
-      collisionDamage: "4d10",
-      collisionType: "bludgeoning",
-      collisionSaveDC: 14,
-      actorData: {
-        name: "Cracked Iceberg (1-Lane)",
-        type: "npc",
-        system: {
-          attributes: {
-            ac: { flat: 13, calc: "flat" },
-            hp: { value: 30, max: 30 }
-          },
-          details: {
-            cr: 0,
-            biography: {
-              value: "<p><strong>1-Lane Glacial Hazard.</strong> AC 13, 30 HP. Shatters cleanly when reduced to 0 HP, clearing the flight lane. On collision with the sleigh: [[/save ability=dex dc=14]] or take [[/damage 4d10 type=bludgeoning]] (half on success; Hull Damage Threshold 10).</p>"
-            }
-          },
-          traits: {
-            size: "lg",
-            di: { value: ["poison", "psychic"] },
-            dv: { value: ["bludgeoning", "thunder"] }
-          }
-        }
-      }
-    },
-    {
-      key: "massiveIceShard",
-      name: "Massive Ice Shard (2-Lane)",
-      artKey: "massiveIceShard",
-      role: "obstacle",
-      tokenWidth: 7,
-      tokenHeight: 3,
-      collisionDamage: "6d10",
-      collisionType: "bludgeoning",
-      collisionSaveDC: 15,
-      actorData: {
-        name: "Massive Ice Shard (2-Lane)",
-        type: "npc",
-        system: {
-          attributes: {
-            ac: { flat: 14, calc: "flat" },
-            hp: { value: 45, max: 45 }
-          },
-          details: {
-            cr: 0,
-            biography: {
-              value: "<p><strong>2-Lane Towering Ice Ridge.</strong> AC 14, 45 HP. Shatters cleanly when reduced to 0 HP. On collision: [[/save ability=dex dc=15]] or take [[/damage 6d10 type=bludgeoning]] (Hull Damage Threshold 10).</p>"
-            }
-          },
-          traits: {
-            size: "grg",
-            di: { value: ["poison", "psychic"] },
-            dv: { value: ["thunder"] }
-          }
-        }
-      }
-    },
-    {
-      key: "driftingIceFloe",
-      name: "Drifting Ice Floe",
-      artKey: "driftingIceFloe",
-      role: "floe",
-      tokenWidth: 3,
-      tokenHeight: 3,
-      collisionDamage: null,
-      collisionType: null,
-      collisionSaveDC: null,
-      actorData: {
-        name: "Drifting Ice Floe",
-        type: "npc",
-        system: {
-          attributes: {
-            ac: { flat: 10, calc: "flat" },
-            hp: { value: 50, max: 50 }
-          },
-          details: {
-            cr: 0,
-            biography: {
-              value: "<p><strong>Non-Blocking Stepping Platform.</strong> Safe flat ice floe for dismounted outriders (Milo / Noatak) to vault onto while intercepting Corrupted Reindeer or flanking obstacles.</p>"
-            }
-          },
-          traits: { size: "huge" }
-        }
-      }
-    },
-    {
-      key: "illusoryIceWall",
-      name: "Illusory Ice Wall",
-      artKey: "illusoryIceWall",
-      role: "mirage",
-      mirageType: "illusoryWall",
-      tokenWidth: 4,
-      tokenHeight: 2,
-      collisionDamage: null,
-      collisionType: null,
-      collisionSaveDC: null,
-      actorData: {
-        name: "Illusory Ice Wall",
-        type: "npc",
-        system: {
-          attributes: {
-            ac: { flat: 12, calc: "flat" },
-            hp: { value: 1, max: 1 }
-          },
-          details: {
-            cr: 0,
-            biography: {
-              value: "<p><strong>Mirror-Mirage Hazard (Illusion).</strong> Appears as a solid glacial wall to normal sight, but is harmless open air. Immediately exposed by Viggo's 60-ft Truesight.</p>"
-            }
-          },
-          traits: { size: "huge" }
-        }
-      }
-    },
-    {
-      key: "cloakedObsidianSpire",
-      name: "Cloaked Obsidian Spire",
-      artKey: "cloakedObsidianSpire",
-      role: "mirage",
-      mirageType: "cloakedSpire",
-      tokenWidth: 3,
-      tokenHeight: 3,
-      collisionDamage: "5d10",
-      collisionType: "piercing",
-      collisionSaveDC: 16,
-      actorData: {
-        name: "Cloaked Obsidian Spire",
-        type: "npc",
-        system: {
-          attributes: {
-            ac: { flat: 15, calc: "flat" },
-            hp: { value: 35, max: 35 }
-          },
-          details: {
-            cr: 0,
-            biography: {
-              value: "<p><strong>Cloaked Mirror-Mirage Spire.</strong> Hidden by mirror-glamour until exposed by Viggo's Truesight (or collision!). On collision: [[/save ability=dex dc=16]] or take [[/damage 5d10 type=piercing]].</p>"
-            }
-          },
-          traits: { size: "lg", di: { value: ["poison", "psychic"] } }
-        }
-      }
-    },
-    {
-      key: "frostPeryton",
-      name: "Frost-Winged Peryton",
-      artKey: "frostPeryton",
-      role: "monster",
-      tokenWidth: 1,
-      tokenHeight: 1,
-      actorData: {
-        name: "Frost-Winged Peryton",
-        type: "npc",
-        system: {
-          abilities: {
-            str: { value: 16 }, dex: { value: 15 }, con: { value: 14 },
-            int: { value: 9 }, wis: { value: 13 }, cha: { value: 10 }
-          },
-          attributes: {
-            ac: { flat: 14, calc: "flat" },
-            hp: { value: 58, max: 58 },
-            movement: { fly: 60, walk: 20 }
-          },
-          details: {
-            cr: 4,
-            biography: {
-              value: "<p><strong>Storm Aerial Harasser (Sections 3–4).</strong> Dive-bombs harness riders and outriders. Gore/Talons: +6 to hit, [[/damage 2d8+3 type=piercing]] + [[/damage 2d6 type=cold]].</p>"
-            }
-          },
-          traits: { size: "med", dr: { value: ["cold"] } }
-        }
-      }
-    },
-    {
-      key: "mirrorHawk",
-      name: "Mirror-Hawk",
-      artKey: "mirrorHawk",
-      role: "monster",
-      tokenWidth: 1,
-      tokenHeight: 1,
-      actorData: {
-        name: "Mirror-Hawk",
-        type: "npc",
-        system: {
-          abilities: {
-            str: { value: 12 }, dex: { value: 18 }, con: { value: 12 },
-            int: { value: 8 }, wis: { value: 15 }, cha: { value: 11 }
-          },
-          attributes: {
-            ac: { flat: 15, calc: "flat" },
-            hp: { value: 45, max: 45 },
-            movement: { fly: 70, walk: 10 }
-          },
-          details: {
-            cr: 3,
-            biography: {
-              value: "<p><strong>Storm Aerial Harasser (Sections 3–4).</strong> Faceted mirror-feathers flash blinding light ([[/save ability=con dc=14]]) and slash riders for [[/damage 2d6+4 type=slashing]].</p>"
-            }
-          },
-          traits: { size: "med", dr: { value: ["cold", "radiant"] } }
-        }
-      }
-    },
-    {
-      key: "corruptedDasher",
-      name: "Corrupted Dasher",
-      artKey: "corruptedDasher",
-      role: "boss",
-      bossId: "dasher",
-      tokenWidth: 2,
-      tokenHeight: 2,
-      actorData: {
-        name: "Corrupted Dasher",
-        type: "npc",
-        system: {
-          abilities: {
-            str: { value: 20 }, dex: { value: 18 }, con: { value: 16 },
-            int: { value: 10 }, wis: { value: 14 }, cha: { value: 14 }
-          },
-          attributes: {
-            ac: { flat: 16, calc: "flat" },
-            hp: { value: 119, max: 119 },
-            movement: { fly: 80, walk: 60 }
-          },
-          details: {
-            cr: 8,
-            biography: {
-              value: `<p><strong>Section 1 Boss — Gale-Breaker Stag (CR 8).</strong> Weaves laterally across lanes ahead of the sleigh, trailing sonic frost shockwaves ([[/save ability=dex dc=15]] or [[/damage 3d8 type=cold]]).</p>${splinterCureHtml}<p><strong>Purified Reward:</strong> +2 Piloting (7/9 Reindeer), unlocks <em>Section 2 (Gale & Debris)</em>, and grants 1/round <strong>Afterburner Surge</strong> (Free 2-Lane Shift).</p>`
-            }
-          },
-          traits: { size: "lg", dr: { value: ["cold", "lightning"] } }
-        }
-      }
-    },
-    {
-      key: "corruptedDancer",
-      name: "Corrupted Dancer",
-      artKey: "corruptedDancer",
-      role: "boss",
-      bossId: "dancer",
-      tokenWidth: 2,
-      tokenHeight: 2,
-      actorData: {
-        name: "Corrupted Dancer",
-        type: "npc",
-        system: {
-          abilities: {
-            str: { value: 16 }, dex: { value: 22 }, con: { value: 16 },
-            int: { value: 11 }, wis: { value: 15 }, cha: { value: 16 }
-          },
-          attributes: {
-            ac: { flat: 17, calc: "flat" },
-            hp: { value: 114, max: 114 },
-            movement: { fly: 75, walk: 50 }
-          },
-          details: {
-            cr: 8,
-            biography: {
-              value: `<p><strong>Section 2 Boss — Razor-Pirouette Stag (CR 8).</strong> Darts effortlessly between lanes amidst gale debris, flinging mirror-shard volleys ([[/save ability=dex dc=16]] or [[/damage 3d10 type=slashing]]).</p>${splinterCureHtml}<p><strong>Purified Reward:</strong> +4 Piloting (8/9 Reindeer), unlocks <em>Section 3 (Heavy Storm)</em>, and grants 1/round <strong>Barrel Roll</strong> evasion maneuver.</p>`
-            }
-          },
-          traits: { size: "lg", dr: { value: ["cold", "force"] } }
-        }
-      }
-    },
-    {
-      key: "corruptedRudolph",
-      name: "Corrupted Rudolph",
-      artKey: "corruptedRudolph",
-      role: "boss",
-      bossId: "rudolph",
-      tokenWidth: 2,
-      tokenHeight: 2,
-      actorData: {
-        name: "Corrupted Rudolph",
-        type: "npc",
-        system: {
-          abilities: {
-            str: { value: 18 }, dex: { value: 18 }, con: { value: 18 },
-            int: { value: 12 }, wis: { value: 16 }, cha: { value: 18 }
-          },
-          attributes: {
-            ac: { flat: 17, calc: "flat" },
-            hp: { value: 136, max: 136 },
-            movement: { fly: 80, walk: 55 }
-          },
-          details: {
-            cr: 9,
-            biography: {
-              value: `<p><strong>Section 3 Boss — Fractured Beacon Stag (CR 9).</strong> His cursed crimson glare fires searing storm-beams through the blizzard ([[/save ability=con dc=16]] or [[/damage 4d8 type=radiant]] + blinded until end of next turn).</p>${splinterCureHtml}<p><strong>Purified Reward:</strong> +6 Piloting (9/9 Reindeer), unlocks <em>Section 4 (Maelstrom Gauntlet)</em> & <em>Final Landing Pad</em>, and activates the <strong>Crimson Guiding Beacon</strong> cone.</p>`
-            }
-          },
-          traits: { size: "lg", dr: { value: ["cold", "radiant", "thunder"] } }
-        }
-      }
-    }
-  ];
-}
-
 const BLUEPRINTS_BY_KEY = new Map(buildActorBlueprints().map((b) => [b.key, b]));
 
 /**
- * Ensure all targetable dnd5e v6.1.2 encounter Actors exist in the World (under folder "Blizzard Sleighride").
+ * Ensure all targetable dnd5e v6.1.2 encounter Actors exist in the World (under folder "Blizzard Sleighride")
+ * and automatically upgrade older Actors / already-spawned unlinked creature tokens that lack items/activities.
  */
-export async function ensureEncounterActors() {
+export async function ensureEncounterActors(scene = null) {
   let folder = game.folders.find((f) => f.type === "Actor" && f.name === ACTOR_FOLDER_NAME);
   if (!folder) {
     folder = await Folder.create({
@@ -437,9 +119,11 @@ export async function ensureEncounterActors() {
   }
 
   const created = [];
+  const upgraded = [];
   const actorsByKey = new Map();
+  const blueprints = buildActorBlueprints();
 
-  for (const bp of buildActorBlueprints()) {
+  for (const bp of blueprints) {
     const img = getArtPath(bp.artKey);
     let actor = game.actors.find(
       (a) => a.getFlag(MODULE_ID, "blueprintKey") === bp.key || a.name === bp.name
@@ -449,6 +133,7 @@ export async function ensureEncounterActors() {
       const data = foundry.utils.deepClone(bp.actorData);
       data.img = img;
       data.folder = folder.id;
+      data.items = foundry.utils.deepClone(bp.items ?? []);
       data.prototypeToken = {
         name: bp.mirageType === "illusoryWall" ? "Glacial Ice Barrier" : bp.name,
         width: bp.tokenWidth,
@@ -473,17 +158,75 @@ export async function ensureEncounterActors() {
       data.flags = {
         [MODULE_ID]: {
           blueprintKey: bp.key,
-          entityRole: bp.role
+          entityRole: bp.role,
+          blueprintVersion: BLUEPRINT_VERSION
         }
       };
       actor = await Actor.create(data);
       created.push(actor.name);
+    } else {
+      const needsUpgrade =
+        actor.getFlag(MODULE_ID, "blueprintVersion") !== BLUEPRINT_VERSION ||
+        ((bp.items?.length ?? 0) > 0 && actor.items.size === 0);
+      if (needsUpgrade) {
+        await actor.update({
+          system: foundry.utils.deepClone(bp.actorData.system),
+          folder: folder.id,
+          [`flags.${MODULE_ID}.blueprintKey`]: bp.key,
+          [`flags.${MODULE_ID}.entityRole`]: bp.role,
+          [`flags.${MODULE_ID}.blueprintVersion`]: BLUEPRINT_VERSION
+        });
+        const oldSeededIds = actor.items
+          .filter((item) => item.getFlag(MODULE_ID, "seededItem") === true)
+          .map((item) => item.id);
+        if (oldSeededIds.length) {
+          await actor.deleteEmbeddedDocuments("Item", oldSeededIds);
+        }
+        if (bp.items?.length) {
+          await actor.createEmbeddedDocuments("Item", foundry.utils.deepClone(bp.items));
+        }
+        upgraded.push(actor.name);
+      }
     }
     actorsByKey.set(bp.key, actor);
   }
 
+  // Also backfill already-spawned unlinked tokens on the active scene if their synthetic actor has no items
+  const targetScene = scene ?? globalThis.canvas?.scene;
+  if (targetScene?.tokens) {
+    let tokensUpgraded = 0;
+    for (const tok of targetScene.tokens) {
+      if (tok.actorLink || !tok.actor) continue;
+      const bpKey = tok.getFlag(MODULE_ID, "blueprintKey");
+      const bp = bpKey
+        ? BLUEPRINTS_BY_KEY.get(bpKey)
+        : blueprints.find((candidate) => candidate.name === tok.name);
+      if (!bp || !(bp.items?.length > 0) || tok.actor.items.size > 0) continue;
+
+      const sysData = foundry.utils.deepClone(bp.actorData.system);
+      const currentHp = tok.actor.system?.attributes?.hp?.value;
+      if (typeof currentHp === "number" && sysData.attributes?.hp) {
+        sysData.attributes.hp.value = Math.min(sysData.attributes.hp.max, Math.max(0, currentHp));
+      }
+      await tok.actor.update({
+        system: sysData,
+        [`flags.${MODULE_ID}.blueprintKey`]: bp.key,
+        [`flags.${MODULE_ID}.entityRole`]: bp.role,
+        [`flags.${MODULE_ID}.blueprintVersion`]: BLUEPRINT_VERSION
+      });
+      await tok.actor.createEmbeddedDocuments("Item", foundry.utils.deepClone(bp.items));
+      tokensUpgraded++;
+    }
+    if (tokensUpgraded > 0) {
+      upgraded.push(`${tokensUpgraded} active scene token(s)`);
+    }
+  }
+
   if (created.length) {
     ui.notifications.info(`Provisioned ${created.length} dnd5e v6.1.2 Blizzard Sleighride Actor(s).`);
+  }
+  if (upgraded.length) {
+    ui.notifications.info(`Upgraded Blizzard Sleighride statblocks & abilities: ${upgraded.join(", ")}.`);
   }
   return actorsByKey;
 }
@@ -553,9 +296,10 @@ async function spawnStageWave(scene, sectionNumber, encounter) {
 
   const spawned = [];
   const lanes = pickRandomLanes(4);
+  const activeMonsters = countActiveMonsters(scene);
 
   if (sectionNumber <= 1) {
-    // Section 1 (Outer Void): 1-2 Cracked Icebergs, 1 Drifting Ice Floe, occasional Illusory Ice Wall
+    // Section 1 (Outer Void — CR 12): Cracked Iceberg, Drifting Ice Floe, optional Illusory Ice Wall, Corrupted Dasher (CR 12)
     spawned.push(await spawnEncounterEntity(scene, "crackedIceberg", lanes[0], 1));
     spawned.push(await spawnEncounterEntity(scene, "driftingIceFloe", lanes[1], 2));
     if (Math.random() < 0.55) {
@@ -566,11 +310,11 @@ async function spawnStageWave(scene, sectionNumber, encounter) {
       const boss = await spawnEncounterEntity(scene, "corruptedDasher", lanes[3], 3);
       if (boss) {
         spawned.push(boss);
-        await postBossInterceptCard("Corrupted Dasher", "Section 1 — Outer Void", lanes[3] + 1);
+        await postBossInterceptCard("Corrupted Dasher (CR 12)", "Section 1 — Outer Void", lanes[3] + 1, 17);
       }
     }
   } else if (sectionNumber === 2) {
-    // Section 2 (Gale & Debris): 1 Massive Ice Shard (2-lane) + Cracked Iceberg + Floe or Mirage
+    // Section 2 (Gale & Debris — CR 14): 2-lane Massive Ice Shard + Cracked Iceberg + Floe/Spire + Mirror-Hawk escort + Corrupted Dancer (CR 13)
     const twoLaneStart = Math.floor(Math.random() * 4);
     spawned.push(await spawnEncounterEntity(scene, "massiveIceShard", twoLaneStart, 1));
     const freeLane = [0, 1, 2, 3, 4].find((l) => l !== twoLaneStart && l !== twoLaneStart + 1) ?? 4;
@@ -582,15 +326,21 @@ async function spawnStageWave(scene, sectionNumber, encounter) {
       const pick = Math.random() < 0.5 ? "driftingIceFloe" : "cloakedObsidianSpire";
       spawned.push(await spawnEncounterEntity(scene, pick, secondFree, 1));
     }
+    if (activeMonsters < 2) {
+      const thirdFree = [0, 1, 2, 3, 4].find(
+        (l) => l !== twoLaneStart && l !== twoLaneStart + 1 && l !== freeLane && l !== secondFree
+      ) ?? lanes[2];
+      spawned.push(await spawnEncounterEntity(scene, "mirrorHawk", thirdFree, 2));
+    }
     if (!encounter.rescued.dancer && !hasActiveBoss(scene, "dancer")) {
       const boss = await spawnEncounterEntity(scene, "corruptedDancer", lanes[0], 3);
       if (boss) {
         spawned.push(boss);
-        await postBossInterceptCard("Corrupted Dancer", "Section 2 — Gale & Debris", lanes[0] + 1);
+        await postBossInterceptCard("Corrupted Dancer (CR 13)", "Section 2 — Gale & Debris", lanes[0] + 1, 18);
       }
     }
   } else if (sectionNumber === 3) {
-    // Section 3 (Heavy Storm): Massive Shard + Mirror-Mirage + Aerial Storm Monster + Corrupted Rudolph
+    // Section 3 (Heavy Storm — CR 15): Massive Shard + Mirror-Mirage + Aerial Storm Monster + Corrupted Rudolph (CR 15)
     const twoLaneStart = Math.floor(Math.random() * 4);
     spawned.push(await spawnEncounterEntity(scene, "massiveIceShard", twoLaneStart, 1));
     const others = [0, 1, 2, 3, 4].filter((l) => l !== twoLaneStart && l !== twoLaneStart + 1);
@@ -618,11 +368,11 @@ async function spawnStageWave(scene, sectionNumber, encounter) {
       const boss = await spawnEncounterEntity(scene, "corruptedRudolph", lanes[0], 3);
       if (boss) {
         spawned.push(boss);
-        await postBossInterceptCard("Corrupted Rudolph", "Section 3 — Heavy Storm", lanes[0] + 1);
+        await postBossInterceptCard("Corrupted Rudolph (CR 15)", "Section 3 — Heavy Storm", lanes[0] + 1, 19);
       }
     }
   } else if (sectionNumber === 4) {
-    // Section 4 (Maelstrom Gauntlet): Massive Shard + Cracked Iceberg + Cloaked Spire + Aerial Monster
+    // Section 4 (Maelstrom Gauntlet — CR 16): Massive Shard + Cracked Iceberg + Cloaked Spire + Dual Aerial Predators (capped at 4 active)
     const twoLaneStart = Math.floor(Math.random() * 4);
     spawned.push(await spawnEncounterEntity(scene, "massiveIceShard", twoLaneStart, 1));
     const others = [0, 1, 2, 3, 4].filter((l) => l !== twoLaneStart && l !== twoLaneStart + 1);
@@ -632,33 +382,37 @@ async function spawnStageWave(scene, sectionNumber, encounter) {
     if (others[1] !== undefined) {
       spawned.push(await spawnEncounterEntity(scene, "cloakedObsidianSpire", others[1], 2));
     }
-    if (others[2] !== undefined) {
-      spawned.push(
-        await spawnEncounterEntity(
-          scene,
-          Math.random() < 0.5 ? "frostPeryton" : "mirrorHawk",
-          others[2],
-          2
-        )
-      );
+    let slotsLeft = Math.max(0, 4 - activeMonsters);
+    if (slotsLeft > 0) {
+      const firstLane = others[2] ?? lanes[0];
+      spawned.push(await spawnEncounterEntity(scene, "frostPeryton", firstLane, 2));
+      slotsLeft--;
+    }
+    if (slotsLeft > 0) {
+      const secondLane = lanes.find((l) => l !== (others[2] ?? lanes[0])) ?? others[0] ?? lanes[1];
+      spawned.push(await spawnEncounterEntity(scene, "mirrorHawk", secondLane, 2));
     }
   }
 
   return spawned.filter(Boolean);
 }
 
+function countActiveMonsters(scene) {
+  return scene.tokens.filter((t) => t.getFlag(MODULE_ID, "entityRole") === "monster").length;
+}
+
 function hasActiveBoss(scene, bossId) {
   return scene.tokens.some((t) => t.getFlag(MODULE_ID, "bossId") === bossId);
 }
 
-async function postBossInterceptCard(bossName, sectionLabel, laneNumber) {
+async function postBossInterceptCard(bossName, sectionLabel, laneNumber, cureDC = 17) {
   await ChatMessage.create({
     speaker: { alias: "Blizzard Sleighride — Boss Intercept" },
     content: `
       <div class="blizzard-card blizzard-card--boss">
         <header><i class="fa-solid fa-skull"></i> <strong>${bossName} Intercepts in Lane ${laneNumber}!</strong></header>
         <p>Out of the <em>${sectionLabel}</em> bounds <strong>${bossName}</strong>, eyes blazing around a jagged <strong>Obsidian Mirror-Splinter</strong>!</p>
-        <p class="blizzard-hint"><strong>Cure Rules:</strong> Grapple/Restrain/Prone + [[/check skill=slt dc=16]] / [[/check skill=med dc=16]] / [[/check skill=ani dc=16]], cast <em>Remove Curse</em> / <em>Greater Restoration</em>, or drop to 0 HP non-lethally.</p>
+        <p class="blizzard-hint"><strong>Cure Rules:</strong> Grapple/Restrain/Prone + [[/check skill=slt dc=${cureDC}]] / [[/check skill=med dc=${cureDC}]] / [[/check skill=ani dc=${cureDC}]], cast <em>Remove Curse</em> / <em>Greater Restoration</em>, or drop to 0 HP non-lethally.</p>
       </div>
     `
   });

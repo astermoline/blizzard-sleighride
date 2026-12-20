@@ -43,7 +43,7 @@ export const STAGE_META = Object.freeze({
     height: 2500,
     isLoop: false,
     sectionNumber: 0,
-    basePilotDC: 12,
+    basePilotDC: 15,
     defaultSpeed: 0,
     nextTransition: null,
     nextSection: STAGES.SECTION_1,
@@ -58,11 +58,11 @@ export const STAGE_META = Object.freeze({
     height: 2500,
     isLoop: false,
     sectionNumber: 1,
-    basePilotDC: 12,
+    basePilotDC: 15,
     defaultSpeed: 190,
     nextSection: STAGES.SECTION_1,
     requiredReindeer: 6,
-    description: "Launching off the glass-rimmed cliff into the Endless Void."
+    description: "Launching off the glass-rimmed cliff into the Endless Void (CR 12)."
   },
   [STAGES.SECTION_1]: {
     id: STAGES.SECTION_1,
@@ -72,13 +72,13 @@ export const STAGE_META = Object.freeze({
     height: 2500,
     isLoop: true,
     sectionNumber: 1,
-    basePilotDC: 12,
+    basePilotDC: 15,
     defaultSpeed: 210,
     nextTransition: STAGES.TRANSITION_2,
     nextSection: STAGES.SECTION_2,
     requiredReindeer: 6,
     gateForNext: { reindeer: "dasher", count: 7, label: "Rescue & hitch Dasher to push into the Gale" },
-    description: "Swirling Far Realm auroras and light wisps. Find & rescue Dasher."
+    description: "CR 12 — Swirling Far Realm auroras and light wisps. Find & rescue Dasher (CR 12)."
   },
   [STAGES.TRANSITION_2]: {
     id: STAGES.TRANSITION_2,
@@ -88,11 +88,11 @@ export const STAGE_META = Object.freeze({
     height: 1250,
     isLoop: false,
     sectionNumber: 2,
-    basePilotDC: 14,
+    basePilotDC: 17,
     defaultSpeed: 270,
     nextSection: STAGES.SECTION_2,
     requiredReindeer: 7,
-    description: "Void haze whips into screaming wind and streaking snow."
+    description: "Void haze whips into screaming wind and streaking snow (CR 14)."
   },
   [STAGES.SECTION_2]: {
     id: STAGES.SECTION_2,
@@ -102,13 +102,13 @@ export const STAGE_META = Object.freeze({
     height: 2500,
     isLoop: true,
     sectionNumber: 2,
-    basePilotDC: 14,
+    basePilotDC: 17,
     defaultSpeed: 280,
     nextTransition: STAGES.TRANSITION_3,
     nextSection: STAGES.SECTION_3,
     requiredReindeer: 7,
     gateForNext: { reindeer: "dancer", count: 8, label: "Rescue & hitch Dancer for heavy-storm dodging" },
-    description: "Heavy gale and tumbling ice debris (Dasher's power required). Find & rescue Dancer."
+    description: "CR 14 — Heavy gale, tumbling ice debris, and Mirror-Hawks. Find & rescue Dancer (CR 13)."
   },
   [STAGES.TRANSITION_3]: {
     id: STAGES.TRANSITION_3,
@@ -118,11 +118,11 @@ export const STAGE_META = Object.freeze({
     height: 1250,
     isLoop: false,
     sectionNumber: 3,
-    basePilotDC: 15,
+    basePilotDC: 19,
     defaultSpeed: 330,
     nextSection: STAGES.SECTION_3,
     requiredReindeer: 8,
-    description: "Dark storm banks swallow the sky in whiteout fog."
+    description: "Dark storm banks swallow the sky in whiteout fog (CR 15)."
   },
   [STAGES.SECTION_3]: {
     id: STAGES.SECTION_3,
@@ -132,13 +132,13 @@ export const STAGE_META = Object.freeze({
     height: 2500,
     isLoop: true,
     sectionNumber: 3,
-    basePilotDC: 15,
+    basePilotDC: 19,
     defaultSpeed: 350,
     nextTransition: STAGES.TRANSITION_4,
     nextSection: STAGES.SECTION_4,
     requiredReindeer: 8,
     gateForNext: { reindeer: "rudolph", count: 9, label: "Rescue & hitch Rudolph for the Maelstrom Beacon" },
-    description: "Dense storm debris, aerial monsters, and deteriorating visibility. Find & rescue Rudolph."
+    description: "CR 15 — Dense storm debris, aerial monsters, and deteriorating visibility. Find & rescue Rudolph (CR 15)."
   },
   [STAGES.TRANSITION_4]: {
     id: STAGES.TRANSITION_4,
@@ -148,11 +148,11 @@ export const STAGE_META = Object.freeze({
     height: 1250,
     isLoop: false,
     sectionNumber: 4,
-    basePilotDC: 16,
+    basePilotDC: 21,
     defaultSpeed: 400,
     nextSection: STAGES.SECTION_4,
     requiredReindeer: 9,
-    description: "Plunging headlong into the peak blinding whiteout maelstrom."
+    description: "Plunging headlong into the peak blinding whiteout maelstrom (CR 16)."
   },
   [STAGES.SECTION_4]: {
     id: STAGES.SECTION_4,
@@ -162,13 +162,13 @@ export const STAGE_META = Object.freeze({
     height: 2500,
     isLoop: true,
     sectionNumber: 4,
-    basePilotDC: 16,
+    basePilotDC: 21,
     defaultSpeed: 420,
     nextTransition: null,
     nextSection: STAGES.FINAL_LANDING,
     requiredReindeer: 9,
     gateForNext: { reindeer: "rudolph", count: 9, label: "Rudolph's Crimson Beacon guides the final approach" },
-    description: "Peak storm intensity with massive shards and monsters; Rudolph's beacon cuts the whiteout."
+    description: "CR 16 — Peak storm intensity with massive shards and dual aerial predators; Rudolph's beacon cuts the whiteout."
   },
   [STAGES.FINAL_LANDING]: {
     id: STAGES.FINAL_LANDING,
@@ -178,7 +178,7 @@ export const STAGE_META = Object.freeze({
     height: 2500,
     isLoop: false,
     sectionNumber: 5,
-    basePilotDC: 12,
+    basePilotDC: 15,
     defaultSpeed: 220,
     nextTransition: null,
     nextSection: null,
