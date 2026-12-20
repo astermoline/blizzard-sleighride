@@ -464,7 +464,7 @@ test("stage progression gates, reindeer bonuses, pilot check DC, & multi-lane ha
   assert.equal(getReindeerStatus({ dasher: true, dancer: true, rudolph: true }).pilotingBonus, 6);
 });
 
-test("stage crosswind escalation (Calm -> Gust -> Gale -> Maelstrom) and scene weather progression (Snow -> Rain Storm -> Blizzard)", () => {
+test("stage crosswind escalation (Calm -> Gust -> Gale -> Maelstrom) and scene weather progression (Snow -> Blizzard -> Rain Storm -> Blizzard)", () => {
   assert.deepEqual(
     CROSSWIND_LEVELS.map((c) => c.penalty),
     [0, 2, 4, 6]
@@ -481,13 +481,13 @@ test("stage crosswind escalation (Calm -> Gust -> Gale -> Maelstrom) and scene w
 
   expectEnv(STAGES.DOCKED, 0, "Calm", "snow", "Snow");
   expectEnv(STAGES.SECTION_1, 0, "Calm", "snow", "Snow");
-  expectEnv(STAGES.TRANSITION_2, 2, "Gust", "rainStorm", "Rain Storm");
-  expectEnv(STAGES.SECTION_2, 2, "Gust", "rainStorm", "Rain Storm");
-  expectEnv(STAGES.TRANSITION_3, 4, "Gale", "rainStorm", "Rain Storm");
-  expectEnv(STAGES.SECTION_3, 4, "Gale", "rainStorm", "Rain Storm");
-  expectEnv(STAGES.TRANSITION_4, 6, "Maelstrom", "blizzard", "Blizzard");
-  expectEnv(STAGES.SECTION_4, 6, "Maelstrom", "blizzard", "Blizzard");
-  expectEnv(STAGES.FINAL_LANDING, 0, "Calm", "snow", "Snow");
+  expectEnv(STAGES.TRANSITION_2, 2, "Gust", "blizzard", "Blizzard");
+  expectEnv(STAGES.SECTION_2, 2, "Gust", "blizzard", "Blizzard");
+  expectEnv(STAGES.TRANSITION_3, 4, "Gale", "blizzard", "Blizzard");
+  expectEnv(STAGES.SECTION_3, 4, "Gale", "blizzard", "Blizzard");
+  expectEnv(STAGES.TRANSITION_4, 6, "Maelstrom", "rainStorm", "Rain Storm");
+  expectEnv(STAGES.SECTION_4, 6, "Maelstrom", "rainStorm", "Rain Storm");
+  expectEnv(STAGES.FINAL_LANDING, 0, "Calm", "blizzard", "Blizzard");
 
   const s4Pilot = computePilotCheckSummary(STAGES.SECTION_4, {
     ...defaultEncounterState(),

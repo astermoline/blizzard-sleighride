@@ -2,7 +2,7 @@
   "id": "blizzard-sleighride",
   "title": "Blizzard Sleighride — Stationary Sleigh Treadmill",
   "description": "A standalone Foundry VTT v14 / dnd5e v6.1.2 vertical-scroller vehicle encounter module featuring a 9-tile leapfrog & transition PIXI background conveyor, 5-lane / 3-band tactical grid, compact 3x3 5-seat sleigh with non-blocking reindeer harness tiles and side-runner outriders, targetable hazards & mirror-mirages, Corrupted Reindeer boss rescues, and an ApplicationV2 GM Director HUD.",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

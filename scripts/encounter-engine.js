@@ -918,19 +918,24 @@ export async function applyStageEnvironment(scene, stageId, { force = false, sil
   const rawEncounter = scene.getFlag(MODULE_ID, "encounter") ?? {};
   const sectionChanged = force || rawEncounter.environmentSection !== spec.sectionNumber;
   const resolvedWeather = resolveWeatherEffectId(spec.weatherKey);
+  const weatherSpecChanged = Boolean(resolvedWeather) && rawEncounter.environmentWeather !== resolvedWeather;
   const weatherMissing = Boolean(resolvedWeather) && !scene.weather;
 
-  if (!sectionChanged && !weatherMissing) return false;
+  if (!sectionChanged && !weatherSpecChanged && !weatherMissing) return false;
 
   const updateData = {};
   if (sectionChanged) {
     updateData[`flags.${MODULE_ID}.encounter.environmentSection`] = spec.sectionNumber;
     updateData[`flags.${MODULE_ID}.encounter.crosswindPenalty`] = spec.crosswindPenalty;
+    updateData[`flags.${MODULE_ID}.encounter.environmentWeather`] = resolvedWeather;
     if (resolvedWeather !== (scene.weather ?? "")) {
       updateData.weather = resolvedWeather;
     }
-  } else if (weatherMissing) {
-    updateData.weather = resolvedWeather;
+  } else if (weatherSpecChanged || weatherMissing) {
+    updateData[`flags.${MODULE_ID}.encounter.environmentWeather`] = resolvedWeather;
+    if (resolvedWeather !== (scene.weather ?? "")) {
+      updateData.weather = resolvedWeather;
+    }
   }
 
   if (!Object.keys(updateData).length) return false;
@@ -942,10 +947,10 @@ export async function applyStageEnvironment(scene, stageId, { force = false, sil
     _envSyncInFlight.delete(lockKey);
   }
 
-  if (sectionChanged && !silent && spec.sectionNumber >= 2 && spec.sectionNumber <= 4) {
+  if (sectionChanged && !silent && spec.sectionNumber >= 2 && spec.sectionNumber <= 5) {
     const stageShort = STAGE_META[stageId]?.shortLabel ?? `Stage ${spec.sectionNumber}`;
     ui.notifications?.info(
-      `${stageShort}: Crosswind increased to ${spec.crosswindLabel} (+${spec.crosswindPenalty} DC) • Weather: ${spec.weatherLabel}.`
+      `${stageShort}: Crosswind set to ${spec.crosswindLabel} (+${spec.crosswindPenalty} DC) • Weather: ${spec.weatherLabel}.`
     );
   }
   return true;
@@ -975,6 +980,7 @@ export async function resetEncounterToBeginning(scene) {
   }
 
   // 2. Reset conveyor, encounter state, crosswind (Calm +0), and scene weather (Snow)
+  const snowWeather = resolveWeatherEffectId(getStageEnvironmentSpec(STAGES.DOCKED).weatherKey);
   const freshEncounter = {
     ...defaultEncounterState(),
     maxHullHp,
@@ -982,9 +988,9 @@ export async function resetEncounterToBeginning(scene) {
     showLaneDividers: prevEncounter.showLaneDividers,
     showWhiteoutMask: prevEncounter.showWhiteoutMask,
     outriderPlacement: prevEncounter.outriderPlacement,
-    environmentSection: 0
+    environmentSection: 0,
+    environmentWeather: snowWeather
   };
-  const snowWeather = resolveWeatherEffectId(getStageEnvironmentSpec(STAGES.DOCKED).weatherKey);
 
   await scene.update({
     weather: snowWeather,
