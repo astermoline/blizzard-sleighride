@@ -14,6 +14,7 @@ import {
   laneToCol
 } from "./constants.js";
 import { evaluateConveyorFrame } from "./conveyor-math.js";
+import { applyStageEnvironment } from "./encounter-engine.js";
 import { getArtPath } from "./settings.js";
 import { getEncounterState, shiftSleighLane } from "./sleigh-controller.js";
 import { isPartyRideableToken, isTokenAttachedToSleigh } from "./sleigh-geometry.js";
@@ -302,6 +303,9 @@ export class BlizzardConveyorLayer {
     this._drawTethersAndHarnessTraces(false);
 
     // GM-only lazy promotion when a queued transition completes or final pad lands
+    if (!conveyor.transitionCycleAnchor) {
+      this._promotedAnchorKey = null;
+    }
     if (game.user?.isGM && frame.transitionComplete && conveyor.transitionCycleAnchor) {
       const anchorKey = `${conveyor.transitionCycleAnchor.fromStage}->${conveyor.transitionCycleAnchor.toStage}@${conveyor.transitionCycleAnchor.spliceStartScrollY}`;
       if (this._promotedAnchorKey !== anchorKey) {
@@ -330,6 +334,7 @@ export class BlizzardConveyorLayer {
         if (enc.laneIndex !== 2) {
           await shiftSleighLane(this.scene, 2 - enc.laneIndex);
         }
+        await applyStageEnvironment(this.scene, STAGES.FINAL_LANDING, { silent: true });
         ui.notifications?.info("Blizzard Sleighride: Touchdown on the Snow Queen's Ice Castle Landing Pad!");
       } else {
         const isLaunch = a.fromStage === STAGES.TRANSITION_1 && !a.transitionStage;
@@ -344,6 +349,7 @@ export class BlizzardConveyorLayer {
           transitionCycleAnchor: null,
           landed: false
         });
+        await applyStageEnvironment(this.scene, a.toStage);
       }
     } catch (err) {
       console.warn(`${MODULE_ID} | Failed to promote completed transition:`, err);

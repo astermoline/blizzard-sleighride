@@ -6,9 +6,12 @@ import {
   SCENE_WIDTH,
   SEAT_DEFINITIONS,
   SLEIGH_GEOMETRY,
+  STAGES,
   defaultConveyorState,
   defaultEncounterState,
-  laneToCol
+  getStageEnvironmentSpec,
+  laneToCol,
+  resolveWeatherEffectId
 } from "./constants.js";
 import { getArtPath } from "./settings.js";
 import {
@@ -77,6 +80,7 @@ export async function createEncounterScene(name = "Blizzard Sleighride — Stati
     height: SCENE_HEIGHT,
     padding: 0,
     backgroundColor: "#0a1024",
+    weather: resolveWeatherEffectId(getStageEnvironmentSpec(STAGES.DOCKED).weatherKey),
     grid: {
       type: CONST.GRID_TYPES.SQUARE,
       size: GRID_SIZE,
@@ -113,12 +117,19 @@ export async function createEncounterScene(name = "Blizzard Sleighride — Stati
  */
 export async function activateCurrentSceneAsSleighride(scene = canvas.scene) {
   if (!scene) return createEncounterScene();
+  const rawEncounter = scene.getFlag(MODULE_ID, "encounter");
   const encounter = getEncounterState(scene);
   const conveyor = getConveyorState(scene);
+  const envSpec = getStageEnvironmentSpec(conveyor.currentStage);
+  if (rawEncounter?.environmentSection === undefined) {
+    encounter.environmentSection = envSpec.sectionNumber;
+    encounter.crosswindPenalty = envSpec.crosswindPenalty;
+  }
   await scene.update({
     width: SCENE_WIDTH,
     height: SCENE_HEIGHT,
     padding: 0,
+    weather: resolveWeatherEffectId(envSpec.weatherKey),
     "grid.size": GRID_SIZE,
     "grid.distance": GRID_DISTANCE,
     "grid.units": "ft",
@@ -486,7 +497,11 @@ export async function winchOutridersAboard(scene) {
  * Auto-seat party tokens into the 5 interior sleigh seats, Viggo's Lookout Mount,
  * and Milo/Noatak's Side-Runner Handholds (or Flank Reindeer based on toggle).
  */
-export async function autoSeatPartyTokens(scene, outriderPlacementOverride = null) {
+export async function autoSeatPartyTokens(
+  scene,
+  outriderPlacementOverride = null,
+  { includeUnplacedActors = true, silent = false } = {}
+) {
   if (!scene) return 0;
   const encounter = getEncounterState(scene);
   const offset = getSceneRectOffset(scene);
@@ -542,32 +557,34 @@ export async function autoSeatPartyTokens(scene, outriderPlacementOverride = nul
   }
 
   // Pass 3: If world has player character actors not yet on the scene, place them into remaining matching/open seats
-  const placedActorIds = new Set(scene.tokens.map((t) => t.actorId).filter(Boolean));
-  const unplacedPCs = game.actors.filter(
-    (a) => a.type === "character" && !placedActorIds.has(a.id)
-  );
-  for (const actor of unplacedPCs) {
-    const lower = (actor.name ?? "").toLowerCase();
-    let seat = SEAT_DEFINITIONS.find(
-      (s) => !claimedSeatIds.has(s.id) && s.matchTerms.some((term) => lower.includes(term))
+  if (includeUnplacedActors) {
+    const placedActorIds = new Set(scene.tokens.map((t) => t.actorId).filter(Boolean));
+    const unplacedPCs = game.actors.filter(
+      (a) => a.type === "character" && !placedActorIds.has(a.id)
     );
-    if (!seat) {
-      seat = SEAT_DEFINITIONS.find((s) => !claimedSeatIds.has(s.id));
-    }
-    if (!seat) break;
-    const pos = getSeatGridPosition(seat.id, encounter.laneIndex, encounter.rescued, placement, offset);
-    claimedSeatIds.add(seat.id);
-    const proto = await actor.getTokenDocument({
-      x: pos.x,
-      y: pos.y,
-      flags: {
-        [MODULE_ID]: {
-          seatId: seat.id,
-          dismounted: false
-        }
+    for (const actor of unplacedPCs) {
+      const lower = (actor.name ?? "").toLowerCase();
+      let seat = SEAT_DEFINITIONS.find(
+        (s) => !claimedSeatIds.has(s.id) && s.matchTerms.some((term) => lower.includes(term))
+      );
+      if (!seat) {
+        seat = SEAT_DEFINITIONS.find((s) => !claimedSeatIds.has(s.id));
       }
-    });
-    toCreate.push(proto.toObject());
+      if (!seat) break;
+      const pos = getSeatGridPosition(seat.id, encounter.laneIndex, encounter.rescued, placement, offset);
+      claimedSeatIds.add(seat.id);
+      const proto = await actor.getTokenDocument({
+        x: pos.x,
+        y: pos.y,
+        flags: {
+          [MODULE_ID]: {
+            seatId: seat.id,
+            dismounted: false
+          }
+        }
+      });
+      toCreate.push(proto.toObject());
+    }
   }
 
   _isBatchShifting = true;
@@ -579,8 +596,10 @@ export async function autoSeatPartyTokens(scene, outriderPlacementOverride = nul
   }
 
   const totalSeated = updates.length + toCreate.length;
-  const modeLabel = placement === "flankReindeer" ? "Flank Reindeer (Row 17)" : "Side-Runner Handholds (Cols 0 & 4)";
-  ui.notifications.info(`Seated ${totalSeated} party token(s) — Outriders: ${modeLabel}.`);
+  if (!silent) {
+    const modeLabel = placement === "flankReindeer" ? "Flank Reindeer (Row 17)" : "Side-Runner Handholds (Cols 0 & 4)";
+    ui.notifications.info(`Seated ${totalSeated} party token(s) — Outriders: ${modeLabel}.`);
+  }
   return totalSeated;
 }
 

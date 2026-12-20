@@ -1,12 +1,15 @@
 import { MODULE_ID, MODULE_VERSION, STAGES } from "./constants.js";
 import { BlizzardConveyorLayer } from "./conveyor-layer.js";
+import { evaluateConveyorFrame } from "./conveyor-math.js";
 import { BlizzardDirectorHUD } from "./director-hud.js";
 import {
   advanceNextPatch,
+  applyStageEnvironment,
   ensureEncounterActors,
   handleActorHpChange,
   hitchRescuedReindeer,
   postPilotCheckCard,
+  resetEncounterToBeginning,
   spawnEncounterEntity,
   triggerReindeerManeuver,
   triggerViggoTruesight
@@ -96,6 +99,7 @@ Hooks.once("init", () => {
       hitchRescuedReindeer,
       triggerReindeerManeuver,
       postPilotCheckCard,
+      resetEncounterToBeginning,
       spawnEncounterEntity
     };
   }
@@ -128,6 +132,8 @@ Hooks.on("canvasReady", async (canvasInstance) => {
     if ((conveyor.landed || conveyor.currentStage === STAGES.FINAL_LANDING) && encounter.laneIndex !== 2) {
       await shiftSleighLane(scene, 2 - encounter.laneIndex);
     }
+    const effectiveStage = evaluateConveyorFrame(conveyor, Date.now()).effectiveStage ?? conveyor.currentStage;
+    await applyStageEnvironment(scene, effectiveStage, { silent: true });
     await syncVehicleAndHarnessTiles(scene);
     await syncPartyAttachmentFlags(scene);
     await ensureEncounterActors(scene);
@@ -154,7 +160,7 @@ Hooks.on("canvasTearDown", () => {
 Hooks.on("updateScene", async (scene, changes) => {
   if (scene.id !== canvas.scene?.id) return;
   const modFlags = foundry.utils.getProperty(changes, `flags.${MODULE_ID}`);
-  if (!modFlags) return;
+  if (!modFlags && changes.weather === undefined) return;
 
   const isActive = scene.getFlag(MODULE_ID, "active") === true;
   if (isActive && !activeConveyorLayer) {
@@ -216,7 +222,10 @@ Hooks.on("updateActor", async (actor, changes) => {
   await handleActorHpChange(actor, changes);
 });
 
-Hooks.on("blizzardSleighrideStageChanged", () => {
+Hooks.on("blizzardSleighrideStageChanged", async (scene, effectiveStage) => {
+  if (game.user?.isGM && scene?.id === canvas.scene?.id && scene?.getFlag(MODULE_ID, "active")) {
+    await applyStageEnvironment(scene, effectiveStage);
+  }
   rerenderHudIfOpen();
 });
 

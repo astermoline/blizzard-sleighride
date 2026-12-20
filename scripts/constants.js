@@ -1,5 +1,5 @@
 export const MODULE_ID = "blizzard-sleighride";
-export const MODULE_VERSION = "0.1.6";
+export const MODULE_VERSION = "0.1.7";
 
 export const SCENE_WIDTH = 2500;
 export const SCENE_HEIGHT = 2500;
@@ -35,6 +35,25 @@ export const STAGES = Object.freeze({
   FINAL_LANDING: "finalLanding"
 });
 
+export const CROSSWIND_LEVELS = Object.freeze([
+  { penalty: 0, id: "calm", label: "Calm", optionLabel: "Calm (+0)" },
+  { penalty: 2, id: "gust", label: "Gust", optionLabel: "Gust (+2 DC)" },
+  { penalty: 4, id: "gale", label: "Gale", optionLabel: "Gale (+4 DC)" },
+  { penalty: 6, id: "maelstrom", label: "Maelstrom", optionLabel: "Maelstrom (+6 DC)" }
+]);
+
+export function getCrosswindMeta(penalty) {
+  const num = Number(penalty ?? 0);
+  return (
+    CROSSWIND_LEVELS.find((lvl) => lvl.penalty === num) ?? {
+      penalty: num,
+      id: "custom",
+      label: "Crosswind",
+      optionLabel: `Crosswind (+${num} DC)`
+    }
+  );
+}
+
 export const STAGE_META = Object.freeze({
   [STAGES.DOCKED]: {
     id: STAGES.DOCKED,
@@ -45,6 +64,9 @@ export const STAGE_META = Object.freeze({
     isLoop: false,
     sectionNumber: 0,
     basePilotDC: 15,
+    defaultCrosswind: 0,
+    weather: "snow",
+    weatherLabel: "Snow",
     defaultSpeed: 0,
     nextTransition: null,
     nextSection: STAGES.SECTION_1,
@@ -60,6 +82,9 @@ export const STAGE_META = Object.freeze({
     isLoop: false,
     sectionNumber: 1,
     basePilotDC: 15,
+    defaultCrosswind: 0,
+    weather: "snow",
+    weatherLabel: "Snow",
     defaultSpeed: 190,
     nextSection: STAGES.SECTION_1,
     requiredReindeer: 6,
@@ -74,6 +99,9 @@ export const STAGE_META = Object.freeze({
     isLoop: true,
     sectionNumber: 1,
     basePilotDC: 15,
+    defaultCrosswind: 0,
+    weather: "snow",
+    weatherLabel: "Snow",
     defaultSpeed: 210,
     nextTransition: STAGES.TRANSITION_2,
     nextSection: STAGES.SECTION_2,
@@ -90,6 +118,9 @@ export const STAGE_META = Object.freeze({
     isLoop: false,
     sectionNumber: 2,
     basePilotDC: 17,
+    defaultCrosswind: 2,
+    weather: "rainStorm",
+    weatherLabel: "Rain Storm",
     defaultSpeed: 270,
     nextSection: STAGES.SECTION_2,
     requiredReindeer: 7,
@@ -104,6 +135,9 @@ export const STAGE_META = Object.freeze({
     isLoop: true,
     sectionNumber: 2,
     basePilotDC: 17,
+    defaultCrosswind: 2,
+    weather: "rainStorm",
+    weatherLabel: "Rain Storm",
     defaultSpeed: 280,
     nextTransition: STAGES.TRANSITION_3,
     nextSection: STAGES.SECTION_3,
@@ -120,6 +154,9 @@ export const STAGE_META = Object.freeze({
     isLoop: false,
     sectionNumber: 3,
     basePilotDC: 19,
+    defaultCrosswind: 4,
+    weather: "rainStorm",
+    weatherLabel: "Rain Storm",
     defaultSpeed: 330,
     nextSection: STAGES.SECTION_3,
     requiredReindeer: 8,
@@ -134,6 +171,9 @@ export const STAGE_META = Object.freeze({
     isLoop: true,
     sectionNumber: 3,
     basePilotDC: 19,
+    defaultCrosswind: 4,
+    weather: "rainStorm",
+    weatherLabel: "Rain Storm",
     defaultSpeed: 350,
     nextTransition: STAGES.TRANSITION_4,
     nextSection: STAGES.SECTION_4,
@@ -150,6 +190,9 @@ export const STAGE_META = Object.freeze({
     isLoop: false,
     sectionNumber: 4,
     basePilotDC: 21,
+    defaultCrosswind: 6,
+    weather: "blizzard",
+    weatherLabel: "Blizzard",
     defaultSpeed: 400,
     nextSection: STAGES.SECTION_4,
     requiredReindeer: 9,
@@ -164,6 +207,9 @@ export const STAGE_META = Object.freeze({
     isLoop: true,
     sectionNumber: 4,
     basePilotDC: 21,
+    defaultCrosswind: 6,
+    weather: "blizzard",
+    weatherLabel: "Blizzard",
     defaultSpeed: 420,
     nextTransition: null,
     nextSection: STAGES.FINAL_LANDING,
@@ -180,6 +226,9 @@ export const STAGE_META = Object.freeze({
     isLoop: false,
     sectionNumber: 5,
     basePilotDC: 15,
+    defaultCrosswind: 0,
+    weather: "snow",
+    weatherLabel: "Snow",
     defaultSpeed: 220,
     nextTransition: null,
     nextSection: null,
@@ -187,6 +236,51 @@ export const STAGE_META = Object.freeze({
     description: "Emerging onto the crystal Landing Pad outside the Snow Queen's Ice Castle."
   }
 });
+
+export function getStageEnvironmentSpec(stageId) {
+  const meta = STAGE_META[stageId] ?? STAGE_META[STAGES.DOCKED];
+  const cw = getCrosswindMeta(meta.defaultCrosswind ?? 0);
+  return {
+    stageId: meta.id,
+    sectionNumber: meta.sectionNumber ?? 0,
+    crosswindPenalty: cw.penalty,
+    crosswindLabel: cw.label,
+    weatherKey: meta.weather ?? "snow",
+    weatherLabel: meta.weatherLabel ?? "Snow"
+  };
+}
+
+export function resolveWeatherEffectId(preferredKey, registry = globalThis.CONFIG?.weatherEffects) {
+  if (!preferredKey) return "";
+  if (!registry || typeof registry !== "object") return preferredKey;
+  if (preferredKey in registry) return preferredKey;
+
+  const norm = (s) => String(s ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+  const target = norm(preferredKey);
+  for (const [key, cfg] of Object.entries(registry)) {
+    if (norm(key) === target) return key;
+    const rawLabel = typeof cfg?.label === "string" ? cfg.label : "";
+    const stripped = rawLabel.replace(/^WEATHER\./i, "");
+    const localized = globalThis.game?.i18n?.localize?.(rawLabel) ?? rawLabel;
+    if (norm(stripped) === target || norm(localized) === target) return key;
+  }
+  return "";
+}
+
+export function getWeatherDisplayLabel(weatherId, registry = globalThis.CONFIG?.weatherEffects) {
+  if (!weatherId) return "Clear";
+  const cfg = registry?.[weatherId];
+  if (cfg?.label) {
+    const loc = globalThis.game?.i18n?.localize?.(cfg.label);
+    if (loc && loc !== cfg.label) return loc;
+    return cfg.label.replace(/^WEATHER\./i, "");
+  }
+  const norm = String(weatherId).toLowerCase().replace(/[\s_-]+/g, "");
+  if (norm === "snow") return "Snow";
+  if (norm === "rainstorm") return "Rain Storm";
+  if (norm === "blizzard") return "Blizzard";
+  return weatherId;
+}
 
 /**
  * Compact 3x3 Sleigh & Harness geometry relative to active lane (laneIndex 0..4, baseCol = laneIndex * 5).
@@ -370,6 +464,7 @@ export function defaultEncounterState() {
     hullHp: SLEIGH_GEOMETRY.MAX_HULL_HP,
     maxHullHp: SLEIGH_GEOMETRY.MAX_HULL_HP,
     crosswindPenalty: 0,
+    environmentSection: 0,
     rescued: {
       dasher: false,
       dancer: false,

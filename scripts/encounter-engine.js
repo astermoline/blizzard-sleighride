@@ -9,14 +9,23 @@ import {
   STAGE_META,
   STAGES,
   colToLane,
-  laneToCol
+  defaultConveyorState,
+  defaultEncounterState,
+  getCrosswindMeta,
+  getStageEnvironmentSpec,
+  laneToCol,
+  resolveWeatherEffectId
 } from "./constants.js";
 import { BLUEPRINT_VERSION, buildActorBlueprints } from "./actor-blueprints.js";
+import { evaluateConveyorFrame } from "./conveyor-math.js";
 import { getArtPath } from "./settings.js";
 import {
   advanceLookoutRiderIfSeated,
+  autoSeatPartyTokens,
   getConveyorState,
   getEncounterState,
+  getPartyRideableTokens,
+  syncPartyAttachmentFlags,
   syncVehicleAndHarnessTiles
 } from "./sleigh-controller.js";
 import {
@@ -87,6 +96,7 @@ export function computePilotCheckSummary(stageId, encounter) {
   const baseDC = meta.basePilotDC ?? 12;
   const damagedRunner = (encounter.hullHp ?? SLEIGH_GEOMETRY.MAX_HULL_HP) < SLEIGH_GEOMETRY.DAMAGED_RUNNER_THRESHOLD;
   const crosswind = Number(encounter.crosswindPenalty ?? 0);
+  const crosswindMeta = getCrosswindMeta(crosswind);
   const runnerPenalty = damagedRunner ? 2 : 0;
 
   // Net bonus granted to the driver strictly from rescued hitched reindeer (+0/+2/+4/+6)
@@ -97,6 +107,7 @@ export function computePilotCheckSummary(stageId, encounter) {
   return {
     baseDC,
     crosswind,
+    crosswindLabel: crosswindMeta.label,
     runnerPenalty,
     damagedRunner,
     reindeerBonus: reindeer.pilotingBonus,
@@ -454,7 +465,8 @@ export async function advanceNextPatch(scene) {
   if (!scene) return;
   const encounter = getEncounterState(scene);
   const conveyor = getConveyorState(scene);
-  const stageMeta = STAGE_META[conveyor.currentStage] ?? STAGE_META[STAGES.SECTION_1];
+  const effectiveStage = evaluateConveyorFrame(conveyor, Date.now()).effectiveStage ?? conveyor.currentStage;
+  const stageMeta = STAGE_META[effectiveStage] ?? STAGE_META[STAGES.SECTION_1];
   const offset = getSceneRectOffset(scene);
   const gridSize = scene.grid?.size ?? GRID_SIZE;
 
@@ -731,8 +743,9 @@ export async function postPilotCheckCard(scene) {
   if (!scene) return;
   const encounter = getEncounterState(scene);
   const conveyor = getConveyorState(scene);
-  const summary = computePilotCheckSummary(conveyor.currentStage, encounter);
-  const stageMeta = STAGE_META[conveyor.currentStage] ?? STAGE_META[STAGES.SECTION_1];
+  const effectiveStage = evaluateConveyorFrame(conveyor, Date.now()).effectiveStage ?? conveyor.currentStage;
+  const summary = computePilotCheckSummary(effectiveStage, encounter);
+  const stageMeta = STAGE_META[effectiveStage] ?? STAGE_META[STAGES.SECTION_1];
 
   const runnerWarning = summary.damagedRunner
     ? `<p class="blizzard-warn"><i class="fa-solid fa-triangle-exclamation"></i> <strong>Damaged Runner (&lt;75 HP):</strong> +2 DC drag penalty applied (or roll with Disadvantage).</p>`
@@ -743,7 +756,7 @@ export async function postPilotCheckCard(scene) {
     content: `
       <div class="blizzard-card blizzard-card--pilot">
         <header><i class="fa-solid fa-compass"></i> <strong>Piloting Check — ${stageMeta.label}</strong></header>
-        <p><strong>Target DC ${summary.effectiveDC}</strong> (Base ${summary.baseDC}${summary.crosswind ? ` + ${summary.crosswind} Crosswind` : ""}${summary.runnerPenalty ? ` + ${summary.runnerPenalty} Damaged Runner` : ""})</p>
+        <p><strong>Target DC ${summary.effectiveDC}</strong> (Base ${summary.baseDC}${summary.crosswind ? ` + ${summary.crosswind} ${summary.crosswindLabel} Crosswind` : ""}${summary.runnerPenalty ? ` + ${summary.runnerPenalty} Damaged Runner` : ""})</p>
         <p><strong>Reindeer Harness Bonus:</strong> <strong>+${summary.totalBonus}</strong> (${summary.reindeerCount}/9 Reindeer Hitched)</p>
         ${runnerWarning}
         <p class="blizzard-rolls">
@@ -888,4 +901,108 @@ export async function handleActorHpChange(actor, changes) {
       `${tokenDoc.name} reached 0 HP! Click [Hitch ${bossId?.toUpperCase()}] in the Director HUD to purify and hitch them.`
     );
   }
+}
+
+const _envSyncInFlight = new Set();
+
+/**
+ * Automatically synchronize scene Crosswind penalty and Foundry Scene Weather
+ * when entering a new encounter section (without overriding manual mid-stage GM tweaks).
+ */
+export async function applyStageEnvironment(scene, stageId, { force = false, silent = false } = {}) {
+  if (!scene || !scene.getFlag(MODULE_ID, "active")) return false;
+  const lockKey = scene.id ?? "active";
+  if (_envSyncInFlight.has(lockKey)) return false;
+
+  const spec = getStageEnvironmentSpec(stageId);
+  const rawEncounter = scene.getFlag(MODULE_ID, "encounter") ?? {};
+  const sectionChanged = force || rawEncounter.environmentSection !== spec.sectionNumber;
+  const resolvedWeather = resolveWeatherEffectId(spec.weatherKey);
+  const weatherMissing = Boolean(resolvedWeather) && !scene.weather;
+
+  if (!sectionChanged && !weatherMissing) return false;
+
+  const updateData = {};
+  if (sectionChanged) {
+    updateData[`flags.${MODULE_ID}.encounter.environmentSection`] = spec.sectionNumber;
+    updateData[`flags.${MODULE_ID}.encounter.crosswindPenalty`] = spec.crosswindPenalty;
+    if (resolvedWeather !== (scene.weather ?? "")) {
+      updateData.weather = resolvedWeather;
+    }
+  } else if (weatherMissing) {
+    updateData.weather = resolvedWeather;
+  }
+
+  if (!Object.keys(updateData).length) return false;
+
+  _envSyncInFlight.add(lockKey);
+  try {
+    await scene.update(updateData);
+  } finally {
+    _envSyncInFlight.delete(lockKey);
+  }
+
+  if (sectionChanged && !silent && spec.sectionNumber >= 2 && spec.sectionNumber <= 4) {
+    const stageShort = STAGE_META[stageId]?.shortLabel ?? `Stage ${spec.sectionNumber}`;
+    ui.notifications?.info(
+      `${stageShort}: Crosswind increased to ${spec.crosswindLabel} (+${spec.crosswindPenalty} DC) • Weather: ${spec.weatherLabel}.`
+    );
+  }
+  return true;
+}
+
+/**
+ * Reset the entire Blizzard Sleighride encounter back to the beginning (Snowglobe Edge):
+ * deletes spawned hazards/monsters/bosses, resets hull/reindeer/conveyor/wind/weather,
+ * restores the Base 6 reindeer + sleigh in Lane 3, and re-seats current scene party tokens.
+ */
+export async function resetEncounterToBeginning(scene) {
+  if (!scene) return;
+  const prevEncounter = getEncounterState(scene);
+  const maxHullHp = prevEncounter.maxHullHp || SLEIGH_GEOMETRY.MAX_HULL_HP;
+
+  // 1. Delete all spawned obstacles, floes, mirages, monsters, and corrupted boss tokens
+  const spawnedRoles = new Set(["obstacle", "floe", "mirage", "monster", "boss"]);
+  const spawnedIds = scene.tokens
+    .filter(
+      (t) =>
+        spawnedRoles.has(t.getFlag(MODULE_ID, "entityRole")) ||
+        Boolean(t.getFlag(MODULE_ID, "blueprintKey"))
+    )
+    .map((t) => t.id);
+  if (spawnedIds.length) {
+    await scene.deleteEmbeddedDocuments("Token", spawnedIds);
+  }
+
+  // 2. Reset conveyor, encounter state, crosswind (Calm +0), and scene weather (Snow)
+  const freshEncounter = {
+    ...defaultEncounterState(),
+    maxHullHp,
+    hullHp: maxHullHp,
+    showLaneDividers: prevEncounter.showLaneDividers,
+    showWhiteoutMask: prevEncounter.showWhiteoutMask,
+    outriderPlacement: prevEncounter.outriderPlacement,
+    environmentSection: 0
+  };
+  const snowWeather = resolveWeatherEffectId(getStageEnvironmentSpec(STAGES.DOCKED).weatherKey);
+
+  await scene.update({
+    weather: snowWeather,
+    [`flags.${MODULE_ID}.conveyor`]: defaultConveyorState(),
+    [`flags.${MODULE_ID}.encounter`]: freshEncounter
+  });
+
+  // 3. Restore Sleigh + Base 6 Reindeer tiles in Lane 3 and re-seat active scene party tokens
+  await syncVehicleAndHarnessTiles(scene);
+  if (getPartyRideableTokens(scene).length > 0) {
+    await autoSeatPartyTokens(scene, freshEncounter.outriderPlacement, {
+      includeUnplacedActors: false,
+      silent: true
+    });
+  }
+  await syncPartyAttachmentFlags(scene);
+
+  ui.notifications?.info(
+    "Blizzard Sleighride reset to Snowglobe Edge (6/9 Reindeer, 150/150 HP, Calm wind, Snow weather)."
+  );
 }

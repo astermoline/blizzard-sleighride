@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import {
+  CROSSWIND_LEVELS,
   DEFAULT_ART_PATHS,
   GRID_SIZE,
   MODULE_ID,
@@ -16,7 +17,11 @@ import {
   STAGE_META,
   STAGES,
   defaultConveyorState,
-  defaultEncounterState
+  defaultEncounterState,
+  getCrosswindMeta,
+  getStageEnvironmentSpec,
+  getWeatherDisplayLabel,
+  resolveWeatherEffectId
 } from "../scripts/constants.js";
 import {
   buildLaunchState,
@@ -457,6 +462,58 @@ test("stage progression gates, reindeer bonuses, pilot check DC, & multi-lane ha
   const lanes = getTokenOccupiedLanes({ x: 600, width: 7 });
   assert.deepEqual(lanes, [1, 2]);
   assert.equal(getReindeerStatus({ dasher: true, dancer: true, rudolph: true }).pilotingBonus, 6);
+});
+
+test("stage crosswind escalation (Calm -> Gust -> Gale -> Maelstrom) and scene weather progression (Snow -> Rain Storm -> Blizzard)", () => {
+  assert.deepEqual(
+    CROSSWIND_LEVELS.map((c) => c.penalty),
+    [0, 2, 4, 6]
+  );
+  assert.equal(getCrosswindMeta(6).label, "Maelstrom");
+
+  const expectEnv = (stageId, penalty, cwLabel, weatherKey, weatherLabel) => {
+    const spec = getStageEnvironmentSpec(stageId);
+    assert.equal(spec.crosswindPenalty, penalty, `${stageId} crosswindPenalty`);
+    assert.equal(spec.crosswindLabel, cwLabel, `${stageId} crosswindLabel`);
+    assert.equal(spec.weatherKey, weatherKey, `${stageId} weatherKey`);
+    assert.equal(spec.weatherLabel, weatherLabel, `${stageId} weatherLabel`);
+  };
+
+  expectEnv(STAGES.DOCKED, 0, "Calm", "snow", "Snow");
+  expectEnv(STAGES.SECTION_1, 0, "Calm", "snow", "Snow");
+  expectEnv(STAGES.TRANSITION_2, 2, "Gust", "rainStorm", "Rain Storm");
+  expectEnv(STAGES.SECTION_2, 2, "Gust", "rainStorm", "Rain Storm");
+  expectEnv(STAGES.TRANSITION_3, 4, "Gale", "rainStorm", "Rain Storm");
+  expectEnv(STAGES.SECTION_3, 4, "Gale", "rainStorm", "Rain Storm");
+  expectEnv(STAGES.TRANSITION_4, 6, "Maelstrom", "blizzard", "Blizzard");
+  expectEnv(STAGES.SECTION_4, 6, "Maelstrom", "blizzard", "Blizzard");
+  expectEnv(STAGES.FINAL_LANDING, 0, "Calm", "snow", "Snow");
+
+  const s4Pilot = computePilotCheckSummary(STAGES.SECTION_4, {
+    ...defaultEncounterState(),
+    crosswindPenalty: 6,
+    rescued: { dasher: true, dancer: true, rudolph: true }
+  });
+  assert.equal(s4Pilot.baseDC, 21);
+  assert.equal(s4Pilot.crosswind, 6);
+  assert.equal(s4Pilot.crosswindLabel, "Maelstrom");
+  assert.equal(s4Pilot.effectiveDC, 27);
+  assert.equal(s4Pilot.totalBonus, 6);
+
+  // Weather registry resolution & display labels
+  const coreRegistry = { snow: {}, rainStorm: {}, blizzard: {} };
+  assert.equal(resolveWeatherEffectId("snow", coreRegistry), "snow");
+  assert.equal(resolveWeatherEffectId("rainStorm", coreRegistry), "rainStorm");
+  assert.equal(resolveWeatherEffectId("blizzard", coreRegistry), "blizzard");
+  assert.equal(
+    resolveWeatherEffectId("rainStorm", { rain_heavy: { label: "WEATHER.RainStorm" } }),
+    "rain_heavy"
+  );
+  assert.equal(resolveWeatherEffectId("blizzard", { fog: { label: "WEATHER.Fog" } }), "");
+
+  assert.equal(getWeatherDisplayLabel("snow", coreRegistry), "Snow");
+  assert.equal(getWeatherDisplayLabel("rainStorm", coreRegistry), "Rain Storm");
+  assert.equal(getWeatherDisplayLabel("blizzard", coreRegistry), "Blizzard");
 });
 
 test("Foundry v14 animated token movement uses authoritative _source / changes coordinates instead of frame-0 origin", () => {

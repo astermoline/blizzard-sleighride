@@ -1,11 +1,12 @@
 import {
   BANDS,
+  CROSSWIND_LEVELS,
   MODULE_ID,
   MODULE_VERSION,
   SLEIGH_GEOMETRY,
   STAGE_META,
   STAGES,
-  defaultConveyorState
+  getWeatherDisplayLabel
 } from "./constants.js";
 import {
   buildLaunchState,
@@ -16,11 +17,13 @@ import {
 import {
   adjustSleighHullHp,
   advanceNextPatch,
+  applyStageEnvironment,
   computePilotCheckSummary,
   ensureEncounterActors,
   evaluateStageGate,
   hitchRescuedReindeer,
   postPilotCheckCard,
+  resetEncounterToBeginning,
   spawnEncounterEntity,
   triggerReindeerManeuver,
   triggerViggoTruesight
@@ -74,7 +77,8 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
       activateCurrentScene: BlizzardDirectorHUD._onActivateCurrentScene,
       launchSleigh: BlizzardDirectorHUD._onLaunchSleigh,
       queueNextStage: BlizzardDirectorHUD._onQueueNextStage,
-      resetDocked: BlizzardDirectorHUD._onResetDocked,
+      resetEncounter: BlizzardDirectorHUD._onResetEncounter,
+      resetDocked: BlizzardDirectorHUD._onResetEncounter,
       hullDelta: BlizzardDirectorHUD._onHullDelta,
       hullCustom: BlizzardDirectorHUD._onHullCustom,
       shiftLane: BlizzardDirectorHUD._onShiftLane,
@@ -159,6 +163,8 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
       reindeer,
       gate,
       pilot,
+      crosswindLevels: CROSSWIND_LEVELS,
+      weatherLabel: getWeatherDisplayLabel(scene.weather),
       hullAC: SLEIGH_GEOMETRY.HULL_AC,
       damageThreshold: SLEIGH_GEOMETRY.DAMAGE_THRESHOLD,
       hullPct,
@@ -239,6 +245,7 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
     const launchSpeed = game.settings.get(MODULE_ID, "defaultScrollSpeed") ?? 210;
     const state = buildLaunchState(launchSpeed, Date.now());
     await scene.setFlag(MODULE_ID, "conveyor", state);
+    await applyStageEnvironment(scene, STAGES.SECTION_1, { force: true, silent: true });
 
     const launchDC = STAGE_META[STAGES.SECTION_1].basePilotDC;
     await ChatMessage.create({
@@ -280,10 +287,19 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
     this.render();
   }
 
-  static async _onResetDocked() {
+  static async _onResetEncounter() {
     const scene = this.activeScene;
     if (!scene) return;
-    await scene.setFlag(MODULE_ID, "conveyor", defaultConveyorState());
+    const confirmed = await DialogV2.confirm({
+      window: { title: "Reset Encounter to Beginning" },
+      rejectClose: false,
+      content: `
+        <p>Reset <strong>${scene.name}</strong> back to the Snowglobe Edge?</p>
+        <p class="hint">Clears spawned hazards, monsters, and bosses, restores 150/150 Sleigh Hull HP, resets rescued reindeer to 6/9, sets Crosswind to Calm (+0) and Weather to Snow, and re-seats active party tokens in Lane 3.</p>
+      `
+    });
+    if (!confirmed) return;
+    await resetEncounterToBeginning(scene);
     this.render();
   }
 

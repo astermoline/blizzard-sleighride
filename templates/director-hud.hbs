@@ -46,9 +46,12 @@
           <button type="button" class="blizzard-btn blizzard-btn--launch" data-action="launchSleigh">
             <i class="fa-solid fa-rocket"></i> Launch Sleigh
           </button>
+          <button type="button" class="blizzard-btn blizzard-btn--auto" data-action="resetEncounter" title="Reset hull, reindeer, hazards, wind, weather, and seating back to the beginning">
+            <i class="fa-solid fa-rotate-left"></i> Reset
+          </button>
         {{else if isLanded}}
-          <button type="button" class="blizzard-btn blizzard-btn--success" data-action="resetDocked">
-            <i class="fa-solid fa-rotate-left"></i> Reset to Snowglobe Edge
+          <button type="button" class="blizzard-btn blizzard-btn--success" data-action="resetEncounter">
+            <i class="fa-solid fa-rotate-left"></i> Reset Encounter to Beginning
           </button>
         {{else}}
           <button type="button"
@@ -58,6 +61,9 @@
                   title="{{gate.reason}}">
             <i class="fa-solid fa-forward-step"></i>
             {{#if isQueued}}Queued → {{queuedLabel}}{{else}}Queue Next Transition &amp; Section{{/if}}
+          </button>
+          <button type="button" class="blizzard-btn blizzard-btn--auto" data-action="resetEncounter" title="Reset encounter back to Snowglobe Edge">
+            <i class="fa-solid fa-rotate-left"></i> Reset
           </button>
         {{/if}}
       </div>
@@ -118,8 +124,10 @@
             <option value="0" {{#if (eq encounter.crosswindPenalty 0)}}selected{{/if}}>Calm (+0)</option>
             <option value="2" {{#if (eq encounter.crosswindPenalty 2)}}selected{{/if}}>Gust (+2 DC)</option>
             <option value="4" {{#if (eq encounter.crosswindPenalty 4)}}selected{{/if}}>Gale (+4 DC)</option>
+            <option value="6" {{#if (eq encounter.crosswindPenalty 6)}}selected{{/if}}>Maelstrom (+6 DC)</option>
           </select>
         </label>
+        <span class="blizzard-meta" title="Active Foundry Scene Weather"><i class="fa-solid fa-cloud-snow"></i> Weather: <strong>{{weatherLabel}}</strong></span>
       </div>
 
       <div class="blizzard-steer-row">

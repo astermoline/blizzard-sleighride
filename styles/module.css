@@ -224,6 +224,11 @@
   flex: 1;
 }
 
+.blizzard-btn-row > .blizzard-btn--auto {
+  flex: 0 0 auto;
+  padding-inline: 9px;
+}
+
 .blizzard-btn-grid--6 {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
