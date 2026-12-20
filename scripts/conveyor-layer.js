@@ -15,6 +15,7 @@ import {
 } from "./constants.js";
 import { evaluateConveyorFrame } from "./conveyor-math.js";
 import { getArtPath } from "./settings.js";
+import { isPartyRideableToken, isTokenAttachedToSleigh } from "./sleigh-geometry.js";
 
 const BG_TILE_KEYS = [
   "transition1",
@@ -399,11 +400,20 @@ export class BlizzardConveyorLayer {
     const winchY = (SLEIGH_GEOMETRY.WINCH_ROW + 0.35) * GRID_SIZE;
 
     const rect = canvas.dimensions?.sceneRect ?? { x: 0, y: 0 };
+    const offset = { offsetX: rect.x ?? 0, offsetY: rect.y ?? 0 };
+    const gridSize = this.scene.grid?.size ?? GRID_SIZE;
     const dismounted = [];
     for (const token of this.scene.tokens) {
-      if (token.getFlag(MODULE_ID, "dismounted") === true) {
-        const tx = token.x - rect.x + (token.width * GRID_SIZE) / 2;
-        const ty = token.y - rect.y + (token.height * GRID_SIZE) / 2;
+      if (
+        isPartyRideableToken(token) &&
+        !token.hidden &&
+        !isTokenAttachedToSleigh(token, encounter.laneIndex, gridSize, offset)
+      ) {
+        const isAnimating = Boolean(token.object?.movementAnimationPromise);
+        const rawX = isAnimating ? (token.x ?? token._source?.x ?? 0) : (token._source?.x ?? token.x ?? 0);
+        const rawY = isAnimating ? (token.y ?? token._source?.y ?? 0) : (token._source?.y ?? token.y ?? 0);
+        const tx = rawX - rect.x + ((token.width ?? 1) * gridSize) / 2;
+        const ty = rawY - rect.y + ((token.height ?? 1) * gridSize) / 2;
         dismounted.push({ id: token.id, x: tx, y: ty });
       }
     }

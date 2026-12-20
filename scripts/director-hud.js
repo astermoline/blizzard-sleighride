@@ -30,6 +30,7 @@ import {
   autoSeatPartyTokens,
   createEncounterScene,
   getConveyorState,
+  getDismountedPartyTokens,
   getEncounterState,
   shiftSleighLane,
   syncVehicleAndHarnessTiles,
@@ -141,7 +142,7 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
       };
     });
 
-    const dismountedCount = scene.tokens.filter((t) => t.getFlag(MODULE_ID, "dismounted") === true).length;
+    const dismountedCount = getDismountedPartyTokens(scene).length;
     const maxHp = encounter.maxHullHp || SLEIGH_GEOMETRY.MAX_HULL_HP;
     const hullPct = Math.round(((encounter.hullHp ?? maxHp) / maxHp) * 100);
 
@@ -190,17 +191,6 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
       await scene.setFlag(MODULE_ID, "encounter", {
         ...enc,
         forceGateOverride: Boolean(ev.currentTarget.checked)
-      });
-    });
-
-    const miloChk = root.querySelector('[data-role="miloCounterweight"]');
-    miloChk?.addEventListener("change", async (ev) => {
-      const scene = this.activeScene;
-      if (!scene) return;
-      const enc = getEncounterState(scene);
-      await scene.setFlag(MODULE_ID, "encounter", {
-        ...enc,
-        miloCounterweight: Boolean(ev.currentTarget.checked)
       });
     });
 

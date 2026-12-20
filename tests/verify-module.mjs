@@ -29,7 +29,11 @@ import {
   computeVehicleTileLayout,
   getReindeerStatus,
   getSeatGridPosition,
-  isCellInAttachedFootprint
+  getTokenAuthoritativePosition,
+  isCellInAttachedFootprint,
+  isPartyRideableToken,
+  isTokenAttachedToSleigh,
+  tokenToGridCell
 } from "../scripts/sleigh-geometry.js";
 import {
   computePilotCheckSummary,
@@ -397,7 +401,6 @@ test("stage progression gates, reindeer bonuses, pilot check DC, & multi-lane ha
     ...defaultEncounterState(),
     hullHp: 60, // < 75 => Damaged Runner (+2 DC)
     crosswindPenalty: 2,
-    miloCounterweight: true,
     rescued: { dasher: true, dancer: true, rudolph: false }
   };
   const pilot = computePilotCheckSummary(STAGES.SECTION_3, enc);
@@ -405,13 +408,73 @@ test("stage progression gates, reindeer bonuses, pilot check DC, & multi-lane ha
   assert.equal(pilot.damagedRunner, true);
   assert.equal(pilot.effectiveDC, 23); // 19 + 2 crosswind + 2 damaged runner
   assert.equal(pilot.reindeerBonus, 4);
-  assert.equal(pilot.miloBonus, 2);
-  assert.equal(pilot.totalBonus, 6);
+  assert.equal(pilot.totalBonus, 4);
+  assert.equal(pilot.miloBonus, undefined);
 
   // Massive Ice Shard spanning 2 lanes (lane 1 & lane 2 => x=600, width=7 => cols 6..12)
   const lanes = getTokenOccupiedLanes({ x: 600, width: 7 });
   assert.deepEqual(lanes, [1, 2]);
   assert.equal(getReindeerStatus({ dasher: true, dancer: true, rudolph: true }).pilotingBonus, 6);
+});
+
+test("Foundry v14 animated token movement uses authoritative _source / changes coordinates instead of frame-0 origin", () => {
+  const lane = 2; // Lane 3 (cols 10..14)
+
+  // Dragging off port outrigger (1000,2000) -> (700,2000): x/y still at origin, _source already at destination
+  const draggedOff = {
+    id: "milo",
+    x: 1000,
+    y: 2000,
+    _source: { x: 700, y: 2000 },
+    width: 1,
+    height: 1,
+    actor: { type: "character" }
+  };
+  assert.deepEqual(getTokenAuthoritativePosition(draggedOff), { x: 700, y: 2000 });
+  assert.deepEqual(tokenToGridCell(draggedOff), { col: 7, row: 20 });
+  assert.equal(isTokenAttachedToSleigh(draggedOff, lane), false);
+
+  // Dragging back onto port outrigger (700,2000) -> (1000,2000)
+  const draggedBack = {
+    id: "milo",
+    x: 700,
+    y: 2000,
+    _source: { x: 1000, y: 2000 },
+    width: 1,
+    height: 1,
+    actor: { type: "character" }
+  };
+  assert.deepEqual(getTokenAuthoritativePosition(draggedBack), { x: 1000, y: 2000 });
+  assert.deepEqual(tokenToGridCell(draggedBack), { col: 10, row: 20 });
+  assert.equal(isTokenAttachedToSleigh(draggedBack, lane), true);
+
+  // Explicit `changes` override takes priority over both `_source` and live `x/y`
+  assert.deepEqual(getTokenAuthoritativePosition(draggedBack, { x: 600 }), { x: 600, y: 2000 });
+  assert.equal(isTokenAttachedToSleigh(draggedBack, lane, GRID_SIZE, {}, { x: 600 }), false);
+
+  // Lane shift reads authoritative `_source.x` rather than mid-animation `x`
+  const batch = computeLaneShiftBatch({
+    currentLane: 2,
+    deltaLanes: 1,
+    vehicleTiles: [{ id: "t1", x: 1250 }],
+    passengerTokens: [draggedBack, draggedOff]
+  });
+  assert.equal(batch.tokenUpdates.length, 1);
+  assert.equal(batch.tokenUpdates[0]._id, "milo");
+  assert.equal(batch.tokenUpdates[0].x, 1500);
+  assert.deepEqual(batch.stayedDismounted, ["milo"]);
+
+  // Party eligibility helper rejects hazards/enemies and accepts PCs, friendly tokens, and seated tokens
+  assert.equal(isPartyRideableToken({ actor: { type: "character" } }), true);
+  assert.equal(isPartyRideableToken({ disposition: 1 }), true);
+  assert.equal(isPartyRideableToken({ flags: { [MODULE_ID]: { seatId: "driver" } } }), true);
+  for (const role of ["obstacle", "floe", "mirage", "monster", "boss"]) {
+    assert.equal(
+      isPartyRideableToken({ disposition: 1, actor: { type: "character" }, flags: { [MODULE_ID]: { entityRole: role } } }),
+      false,
+      `${role} must not be rideable`
+    );
+  }
 });
 
 test("dnd5e v6.1.2 actor blueprints include full CR 12-16 statblocks, legendary actions, rollable weapon/save activities, and valid 16-char IDs", () => {

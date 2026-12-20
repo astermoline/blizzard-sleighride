@@ -18,6 +18,7 @@ import {
   createEncounterScene,
   handleTokenPositionChange,
   shiftSleighLane,
+  syncPartyAttachmentFlags,
   syncVehicleAndHarnessTiles,
   winchOutridersAboard
 } from "./sleigh-controller.js";
@@ -121,6 +122,7 @@ Hooks.on("canvasReady", async (canvasInstance) => {
   const scene = canvasInstance?.scene ?? canvas.scene;
   if (game.user?.isGM && scene?.getFlag(MODULE_ID, "active")) {
     await syncVehicleAndHarnessTiles(scene);
+    await syncPartyAttachmentFlags(scene);
     await ensureEncounterActors(scene);
   }
   await mountConveyorForScene(scene);
@@ -172,8 +174,22 @@ Hooks.on("updateToken", async (tokenDoc, changes, options, userId) => {
   rerenderHudIfOpen();
 });
 
-Hooks.on("createToken", (tokenDoc) => {
+Hooks.on("moveToken", async (tokenDoc) => {
   if (tokenDoc.parent?.id !== canvas.scene?.id) return;
+  if (!tokenDoc.parent?.getFlag(MODULE_ID, "active")) return;
+
+  if (game.user?.isGM) {
+    await handleTokenPositionChange(tokenDoc, null);
+  }
+  activeConveyorLayer?.redrawStaticOverlays();
+  rerenderHudIfOpen();
+});
+
+Hooks.on("createToken", async (tokenDoc) => {
+  if (tokenDoc.parent?.id !== canvas.scene?.id) return;
+  if (game.user?.isGM && tokenDoc.parent?.getFlag(MODULE_ID, "active")) {
+    await handleTokenPositionChange(tokenDoc, null);
+  }
   activeConveyorLayer?.redrawStaticOverlays();
   rerenderHudIfOpen();
 });

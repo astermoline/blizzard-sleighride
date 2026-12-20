@@ -2,6 +2,7 @@ import {
   GRID_SIZE,
   HARNESS_SLOTS,
   LANE_WIDTH_PX,
+  MODULE_ID,
   NUM_LANES,
   SEAT_DEFINITIONS,
   SLEIGH_GEOMETRY,
@@ -20,17 +21,56 @@ export function getSceneRectOffset(scene) {
 }
 
 /**
+ * Return a token's authoritative destination pixel coordinates (`changes` -> `_source` -> `x/y`).
+ * In Foundry v13/v14, `tokenDoc.x/y` may temporarily reflect the live animated position starting at
+ * the origin square during `updateToken`, whereas `_source.x/y` and `changes.x/y` already hold the
+ * persisted destination coordinates.
+ */
+export function getTokenAuthoritativePosition(tokenDoc, changes = null) {
+  const x =
+    changes?.x !== undefined
+      ? changes.x
+      : tokenDoc?._source?.x !== undefined
+        ? tokenDoc._source.x
+        : (tokenDoc?.x ?? 0);
+  const y =
+    changes?.y !== undefined
+      ? changes.y
+      : tokenDoc?._source?.y !== undefined
+        ? tokenDoc._source.y
+        : (tokenDoc?.y ?? 0);
+  return { x, y };
+}
+
+/**
  * Convert token pixel coordinates into its center grid square (col, row).
  */
-export function tokenToGridCell(tokenDoc, gridSize = GRID_SIZE, { offsetX = 0, offsetY = 0 } = {}) {
+export function tokenToGridCell(tokenDoc, gridSize = GRID_SIZE, { offsetX = 0, offsetY = 0 } = {}, changes = null) {
+  const { x, y } = getTokenAuthoritativePosition(tokenDoc, changes);
   const wPx = (tokenDoc.width ?? 1) * gridSize;
   const hPx = (tokenDoc.height ?? 1) * gridSize;
-  const cx = (tokenDoc.x ?? 0) - offsetX + wPx / 2;
-  const cy = (tokenDoc.y ?? 0) - offsetY + hPx / 2;
+  const cx = x - offsetX + wPx / 2;
+  const cy = y - offsetY + hPx / 2;
   return {
     col: Math.floor(cx / gridSize),
     row: Math.floor(cy / gridSize)
   };
+}
+
+/**
+ * Determine whether a token can ride on the sleigh (excludes obstacles, floes, mirages, aerial
+ * monsters, and corrupted bosses). Safe in both Foundry and Node test environments.
+ */
+export function isPartyRideableToken(tok) {
+  if (!tok) return false;
+  const role = tok.getFlag?.(MODULE_ID, "entityRole") ?? tok.flags?.[MODULE_ID]?.entityRole;
+  if (role === "obstacle" || role === "floe" || role === "mirage" || role === "monster" || role === "boss") {
+    return false;
+  }
+  if (tok.actor?.type === "character") return true;
+  const friendlyDisp = globalThis.CONST?.TOKEN_DISPOSITIONS?.FRIENDLY ?? 1;
+  if (tok.disposition === friendlyDisp) return true;
+  return Boolean(tok.getFlag?.(MODULE_ID, "seatId") ?? tok.flags?.[MODULE_ID]?.seatId);
 }
 
 /**
@@ -70,14 +110,14 @@ export function isCellInAttachedFootprint(col, row, laneIndex) {
 /**
  * Determine if a token document is currently inside the Attached Passenger Footprint.
  */
-export function isTokenAttachedToSleigh(tokenDoc, laneIndex, gridSize = GRID_SIZE, offset = {}) {
-  const { col, row } = tokenToGridCell(tokenDoc, gridSize, offset);
+export function isTokenAttachedToSleigh(tokenDoc, laneIndex, gridSize = GRID_SIZE, offset = {}, changes = null) {
+  const { col, row } = tokenToGridCell(tokenDoc, gridSize, offset, changes);
   return isCellInAttachedFootprint(col, row, laneIndex);
 }
 
 /**
- * Check whether Milo (or any outrider) is currently positioned on a Side-Runner Handhold
- * (relCol 0 or 4, rows 19..21) to provide the +2 counterweight piloting bonus.
+ * Check whether a grid cell lies on an outer side-runner outrigger footplate
+ * (relCol 0 or 4, rows 19..21).
  */
 export function isCellOnSideRunner(col, row, laneIndex) {
   const baseCol = laneToCol(laneIndex);
@@ -201,7 +241,7 @@ export function computeLaneShiftBatch({
     if (isTokenAttachedToSleigh(tok, currentLane, gridSize, offset)) {
       tokenUpdates.push({
         _id: tok.id ?? tok._id,
-        x: tok.x + dx,
+        x: getTokenAuthoritativePosition(tok).x + dx,
         [`flags.blizzard-sleighride.dismounted`]: false
       });
     } else {

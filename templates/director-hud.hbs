@@ -108,14 +108,10 @@
 
       <div class="blizzard-pilot-summary">
         <span>DC <strong>{{pilot.effectiveDC}}</strong> (Base {{pilot.baseDC}})</span>
-        <span>Bonus <strong>+{{pilot.totalBonus}}</strong> (Reindeer +{{pilot.reindeerBonus}}{{#if pilot.miloBonus}}, Milo +2{{/if}})</span>
+        <span>Harness Bonus <strong>+{{pilot.totalBonus}}</strong> ({{pilot.reindeerCount}}/9 Reindeer)</span>
       </div>
 
       <div class="blizzard-pilot-mods">
-        <label class="blizzard-check-inline">
-          <input type="checkbox" data-role="miloCounterweight" {{#if encounter.miloCounterweight}}checked{{/if}} />
-          Milo Counterweight (+2)
-        </label>
         <label class="blizzard-select-inline">
           Crosswind:
           <select data-role="crosswindPenalty">

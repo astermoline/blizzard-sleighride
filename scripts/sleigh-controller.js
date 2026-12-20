@@ -16,7 +16,7 @@ import {
   computeVehicleTileLayout,
   getSceneRectOffset,
   getSeatGridPosition,
-  isCellOnSideRunner,
+  isPartyRideableToken,
   isTokenAttachedToSleigh,
   tokenToGridCell
 } from "./sleigh-geometry.js";
@@ -243,17 +243,53 @@ export async function syncVehicleAndHarnessTiles(scene) {
  * Identify tokens eligible to ride on the sleigh (excludes obstacles, mirages, aerial monsters, and corrupted bosses).
  */
 export function getPartyRideableTokens(scene) {
-  return scene.tokens.filter((tok) => {
-    const role = tok.getFlag(MODULE_ID, "entityRole");
-    if (role === "obstacle" || role === "floe" || role === "mirage" || role === "monster" || role === "boss") {
-      return false;
+  return scene?.tokens?.filter((tok) => isPartyRideableToken(tok)) ?? [];
+}
+
+/**
+ * Return all party tokens currently located outside the sleigh's Combined Attached Passenger Footprint.
+ */
+export function getDismountedPartyTokens(scene) {
+  if (!scene) return [];
+  const encounter = getEncounterState(scene);
+  const offset = getSceneRectOffset(scene);
+  const gridSize = scene.grid?.size ?? GRID_SIZE;
+  return getPartyRideableTokens(scene).filter(
+    (tok) => !isTokenAttachedToSleigh(tok, encounter.laneIndex, gridSize, offset)
+  );
+}
+
+/**
+ * Reconcile persisted `flags.blizzard-sleighride.dismounted` flags against actual authoritative
+ * grid coordinates so tokens left inverted by older versions self-heal cleanly.
+ */
+export async function syncPartyAttachmentFlags(scene) {
+  if (!scene) return 0;
+  const encounter = getEncounterState(scene);
+  const offset = getSceneRectOffset(scene);
+  const gridSize = scene.grid?.size ?? GRID_SIZE;
+  const updates = [];
+
+  for (const tok of getPartyRideableTokens(scene)) {
+    const shouldBeDismounted = !isTokenAttachedToSleigh(tok, encounter.laneIndex, gridSize, offset);
+    const currentlyDismounted = tok.getFlag(MODULE_ID, "dismounted") === true;
+    if (shouldBeDismounted !== currentlyDismounted) {
+      updates.push({
+        _id: tok.id,
+        [`flags.${MODULE_ID}.dismounted`]: shouldBeDismounted
+      });
     }
-    // Treat player characters / friendly / neutral non-hazard tokens as potential riders
-    const actorType = tok.actor?.type;
-    if (actorType === "character") return true;
-    if (tok.disposition === CONST.TOKEN_DISPOSITIONS.FRIENDLY) return true;
-    return Boolean(tok.getFlag(MODULE_ID, "seatId"));
-  });
+  }
+
+  if (updates.length) {
+    _isBatchShifting = true;
+    try {
+      await scene.updateEmbeddedDocuments("Token", updates, { animate: false });
+    } finally {
+      _isBatchShifting = false;
+    }
+  }
+  return updates.length;
 }
 
 /**
@@ -303,6 +339,7 @@ export async function shiftSleighLane(scene, deltaLanes) {
     _isBatchShifting = false;
   }
 
+  await syncPartyAttachmentFlags(scene);
   return batch;
 }
 
@@ -311,26 +348,16 @@ export async function shiftSleighLane(scene, deltaLanes) {
  * Automatically toggles `flags.blizzard-sleighride.dismounted` when dragged outside
  * or back inside the Combined Attached Passenger Footprint.
  */
-export async function handleTokenPositionChange(tokenDoc, changes) {
+export async function handleTokenPositionChange(tokenDoc, changes = null) {
   if (_isBatchShifting) return;
-  if (changes.x === undefined && changes.y === undefined) return;
-  const scene = tokenDoc.parent;
-  if (!scene?.getFlag(MODULE_ID, "active")) return;
-
-  const role = tokenDoc.getFlag(MODULE_ID, "entityRole");
-  if (role === "obstacle" || role === "floe" || role === "mirage" || role === "monster" || role === "boss") {
-    return;
-  }
-  const isPartyCandidate =
-    tokenDoc.actor?.type === "character" ||
-    tokenDoc.disposition === CONST.TOKEN_DISPOSITIONS.FRIENDLY ||
-    Boolean(tokenDoc.getFlag(MODULE_ID, "seatId"));
-  if (!isPartyCandidate) return;
+  if (changes !== null && changes.x === undefined && changes.y === undefined && changes.movement === undefined) return;
+  const scene = tokenDoc?.parent;
+  if (!scene?.getFlag(MODULE_ID, "active") || !isPartyRideableToken(tokenDoc)) return;
 
   const encounter = getEncounterState(scene);
   const offset = getSceneRectOffset(scene);
   const gridSize = scene.grid?.size ?? GRID_SIZE;
-  const attached = isTokenAttachedToSleigh(tokenDoc, encounter.laneIndex, gridSize, offset);
+  const attached = isTokenAttachedToSleigh(tokenDoc, encounter.laneIndex, gridSize, offset, changes);
   const currentlyDismounted = tokenDoc.getFlag(MODULE_ID, "dismounted") === true;
 
   if (!attached && !currentlyDismounted) {
@@ -339,15 +366,6 @@ export async function handleTokenPositionChange(tokenDoc, changes) {
   } else if (attached && currentlyDismounted) {
     await tokenDoc.setFlag(MODULE_ID, "dismounted", false);
     ui.notifications.info(`${tokenDoc.name} is back aboard the sleigh footprint.`);
-  }
-
-  // Auto-update Milo's side-runner counterweight status if Milo moved
-  if (tokenDoc.name?.toLowerCase().includes("milo")) {
-    const { col, row } = tokenToGridCell(tokenDoc, gridSize, offset);
-    const onRunner = isCellOnSideRunner(col, row, encounter.laneIndex);
-    if (encounter.miloCounterweight !== onRunner) {
-      await scene.setFlag(MODULE_ID, "encounter", { ...encounter, miloCounterweight: onRunner });
-    }
   }
 }
 
@@ -359,33 +377,86 @@ export async function winchOutridersAboard(scene) {
   if (!scene) return 0;
   const encounter = getEncounterState(scene);
   const offset = getSceneRectOffset(scene);
-  const dismounted = scene.tokens.filter((t) => t.getFlag(MODULE_ID, "dismounted") === true);
+  const gridSize = scene.grid?.size ?? GRID_SIZE;
+  const baseCol = laneToCol(encounter.laneIndex);
+
+  const dismountedMap = new Map();
+  for (const tok of getDismountedPartyTokens(scene)) {
+    dismountedMap.set(tok.id, tok);
+  }
+  for (const tok of getPartyRideableTokens(scene)) {
+    if (tok.getFlag(MODULE_ID, "dismounted") === true && !dismountedMap.has(tok.id)) {
+      dismountedMap.set(tok.id, tok);
+    }
+  }
+  const dismounted = [...dismountedMap.values()];
 
   if (!dismounted.length) {
     ui.notifications.info("No dismounted riders are currently on the safety tether.");
     return 0;
   }
 
-  const fallbackSeats = ["portOutrider", "starboardOutrider", "shotgun", "rearHearth", "portMid", "starboardMid"];
-  let fallbackIdx = 0;
+  // Track cells occupied by riders already aboard so winched tokens never stack
+  const occupiedCells = new Set();
+  for (const tok of getPartyRideableTokens(scene)) {
+    if (dismountedMap.has(tok.id)) continue;
+    if (!isTokenAttachedToSleigh(tok, encounter.laneIndex, gridSize, offset)) continue;
+    const { col, row } = tokenToGridCell(tok, gridSize, offset);
+    occupiedCells.add(`${col},${row}`);
+  }
+
+  const candidateCells = [
+    ...["portOutrider", "starboardOutrider"].map((seatId) => ({
+      seatId,
+      pos: getSeatGridPosition(seatId, encounter.laneIndex, encounter.rescued, encounter.outriderPlacement, offset)
+    })),
+    { seatId: "portOutrider", pos: { col: baseCol + 0, row: 19, x: offset.offsetX + (baseCol + 0) * gridSize, y: offset.offsetY + 19 * gridSize } },
+    { seatId: "starboardOutrider", pos: { col: baseCol + 4, row: 19, x: offset.offsetX + (baseCol + 4) * gridSize, y: offset.offsetY + 19 * gridSize } },
+    { seatId: "portOutrider", pos: { col: baseCol + 0, row: 21, x: offset.offsetX + (baseCol + 0) * gridSize, y: offset.offsetY + 21 * gridSize } },
+    { seatId: "starboardOutrider", pos: { col: baseCol + 4, row: 21, x: offset.offsetX + (baseCol + 4) * gridSize, y: offset.offsetY + 21 * gridSize } },
+    ...["shotgun", "rearHearth", "portMid", "starboardMid", "driver"].map((seatId) => ({
+      seatId,
+      pos: getSeatGridPosition(seatId, encounter.laneIndex, encounter.rescued, encounter.outriderPlacement, offset)
+    })),
+    { seatId: "portOutrider", pos: { col: baseCol + 1, row: 17, x: offset.offsetX + (baseCol + 1) * gridSize, y: offset.offsetY + 17 * gridSize } },
+    { seatId: "starboardOutrider", pos: { col: baseCol + 3, row: 17, x: offset.offsetX + (baseCol + 3) * gridSize, y: offset.offsetY + 17 * gridSize } }
+  ].filter((c) => Boolean(c.pos));
+
   const updates = [];
   const names = [];
 
   for (const tok of dismounted) {
-    let seatId = tok.getFlag(MODULE_ID, "seatId");
-    if (!seatId) {
+    let preferredSeatId = tok.getFlag(MODULE_ID, "seatId");
+    if (!preferredSeatId) {
       const lower = (tok.name ?? "").toLowerCase();
       const matched = SEAT_DEFINITIONS.find((s) => s.matchTerms.some((term) => lower.includes(term)));
-      seatId = matched?.id ?? fallbackSeats[fallbackIdx++ % fallbackSeats.length];
+      preferredSeatId = matched?.id ?? null;
     }
-    const pos = getSeatGridPosition(seatId, encounter.laneIndex, encounter.rescued, encounter.outriderPlacement, offset);
+
+    let chosenSeatId = preferredSeatId;
+    let pos = preferredSeatId
+      ? getSeatGridPosition(preferredSeatId, encounter.laneIndex, encounter.rescued, encounter.outriderPlacement, offset)
+      : null;
+
+    if (!pos || occupiedCells.has(`${pos.col},${pos.row}`)) {
+      const open = candidateCells.find((c) => !occupiedCells.has(`${c.pos.col},${c.pos.row}`));
+      if (open) {
+        chosenSeatId = open.seatId;
+        pos = open.pos;
+      } else if (!pos) {
+        chosenSeatId = "portOutrider";
+        pos = getSeatGridPosition(chosenSeatId, encounter.laneIndex, encounter.rescued, encounter.outriderPlacement, offset);
+      }
+    }
+
     if (!pos) continue;
+    occupiedCells.add(`${pos.col},${pos.row}`);
     updates.push({
       _id: tok.id,
       x: pos.x,
       y: pos.y,
       [`flags.${MODULE_ID}.dismounted`]: false,
-      [`flags.${MODULE_ID}.seatId`]: seatId
+      [`flags.${MODULE_ID}.seatId`]: chosenSeatId
     });
     names.push(tok.name);
   }

@@ -19,7 +19,12 @@ import {
   getEncounterState,
   syncVehicleAndHarnessTiles
 } from "./sleigh-controller.js";
-import { getReindeerStatus, getSceneRectOffset, tokenToGridCell } from "./sleigh-geometry.js";
+import {
+  getReindeerStatus,
+  getSceneRectOffset,
+  getTokenAuthoritativePosition,
+  tokenToGridCell
+} from "./sleigh-geometry.js";
 
 const ACTOR_FOLDER_NAME = "Blizzard Sleighride";
 
@@ -27,7 +32,7 @@ const ACTOR_FOLDER_NAME = "Blizzard Sleighride";
  * Pure helper to determine which lanes (0..4) a token occupies.
  */
 export function getTokenOccupiedLanes(tokenDoc, gridSize = GRID_SIZE, { offsetX = 0 } = {}) {
-  const localX = (tokenDoc.x ?? 0) - offsetX;
+  const localX = getTokenAuthoritativePosition(tokenDoc).x - offsetX;
   const startCol = Math.floor(localX / gridSize);
   const endCol = Math.floor((localX + (tokenDoc.width ?? 1) * gridSize - 1) / gridSize);
   const lanes = new Set();
@@ -82,11 +87,10 @@ export function computePilotCheckSummary(stageId, encounter) {
   const baseDC = meta.basePilotDC ?? 12;
   const damagedRunner = (encounter.hullHp ?? SLEIGH_GEOMETRY.MAX_HULL_HP) < SLEIGH_GEOMETRY.DAMAGED_RUNNER_THRESHOLD;
   const crosswind = Number(encounter.crosswindPenalty ?? 0);
-  const miloBonus = encounter.miloCounterweight ? 2 : 0;
   const runnerPenalty = damagedRunner ? 2 : 0;
 
-  // Net bonus granted to the driver from reindeer + Milo counterweight
-  const totalBonus = reindeer.pilotingBonus + miloBonus;
+  // Net bonus granted to the driver strictly from rescued hitched reindeer (+0/+2/+4/+6)
+  const totalBonus = reindeer.pilotingBonus;
   // Adjusted DC reflects crosswind + damaged runner drag
   const effectiveDC = baseDC + crosswind + runnerPenalty;
 
@@ -97,7 +101,6 @@ export function computePilotCheckSummary(stageId, encounter) {
     damagedRunner,
     reindeerBonus: reindeer.pilotingBonus,
     reindeerCount: reindeer.count,
-    miloBonus,
     totalBonus,
     effectiveDC
   };
@@ -741,7 +744,7 @@ export async function postPilotCheckCard(scene) {
       <div class="blizzard-card blizzard-card--pilot">
         <header><i class="fa-solid fa-compass"></i> <strong>Piloting Check — ${stageMeta.label}</strong></header>
         <p><strong>Target DC ${summary.effectiveDC}</strong> (Base ${summary.baseDC}${summary.crosswind ? ` + ${summary.crosswind} Crosswind` : ""}${summary.runnerPenalty ? ` + ${summary.runnerPenalty} Damaged Runner` : ""})</p>
-        <p><strong>Harness & Outrider Bonus:</strong> <strong>+${summary.totalBonus}</strong> (+${summary.reindeerBonus} from ${summary.reindeerCount}/9 Reindeer${summary.miloBonus ? " + 2 Milo Side-Runner Counterweight" : ""})</p>
+        <p><strong>Reindeer Harness Bonus:</strong> <strong>+${summary.totalBonus}</strong> (${summary.reindeerCount}/9 Reindeer Hitched)</p>
         ${runnerWarning}
         <p class="blizzard-rolls">
           [[/check skill=ani dc=${summary.effectiveDC}]] &nbsp;|&nbsp;

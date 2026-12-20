@@ -1,5 +1,5 @@
 export const MODULE_ID = "blizzard-sleighride";
-export const MODULE_VERSION = "0.1.4";
+export const MODULE_VERSION = "0.1.5";
 
 export const SCENE_WIDTH = 2500;
 export const SCENE_HEIGHT = 2500;
@@ -287,7 +287,7 @@ export const SEAT_DEFINITIONS = Object.freeze([
     flankRelCol: 1,
     flankRow: 17,
     isOutrider: true,
-    role: "Leans out as +2 piloting counterweight, lassos, leaps off"
+    role: "Port outrigger boarding platform — lassos, skirmishes, leaps onto floes"
   },
   {
     id: "starboardOutrider",
@@ -370,7 +370,6 @@ export function defaultEncounterState() {
     hullHp: SLEIGH_GEOMETRY.MAX_HULL_HP,
     maxHullHp: SLEIGH_GEOMETRY.MAX_HULL_HP,
     crosswindPenalty: 0,
-    miloCounterweight: true,
     rescued: {
       dasher: false,
       dancer: false,
