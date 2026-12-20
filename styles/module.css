@@ -1,0 +1,426 @@
+/* ==========================================================================
+   Blizzard Sleighride — ApplicationV2 GM Director HUD & Chat Card Styles
+   ========================================================================== */
+
+.blizzard-sleighride-app .window-content {
+  padding: 8px;
+  background: linear-gradient(180deg, #0e1828 0%, #122136 100%);
+  color: #e6f2ff;
+  font-size: 12px;
+}
+
+.blizzard-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.blizzard-empty {
+  text-align: center;
+  padding: 14px 10px;
+}
+
+.blizzard-empty__icon {
+  font-size: 28px;
+  color: #84d6ff;
+  margin-bottom: 6px;
+}
+
+.blizzard-panel {
+  background: rgba(10, 20, 36, 0.78);
+  border: 1px solid rgba(132, 214, 255, 0.24);
+  border-radius: 6px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.blizzard-panel--compact {
+  gap: 5px;
+}
+
+.blizzard-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.blizzard-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(88, 184, 240, 0.22);
+  border: 1px solid rgba(126, 212, 255, 0.45);
+  color: #d8f3ff;
+}
+
+.blizzard-badge--stage {
+  background: linear-gradient(90deg, rgba(46, 134, 198, 0.42), rgba(114, 72, 186, 0.35));
+}
+
+.blizzard-meta {
+  font-size: 11px;
+  color: #9dc5e2;
+}
+
+.blizzard-stage-track {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+}
+
+.blizzard-pip {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 3px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #84a5c0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.blizzard-pip.is-passed {
+  background: rgba(68, 174, 138, 0.22);
+  color: #9ef0cf;
+  border-color: rgba(110, 224, 180, 0.35);
+}
+
+.blizzard-pip.is-active {
+  background: rgba(64, 178, 255, 0.35);
+  color: #ffffff;
+  border-color: #7ee0ff;
+  box-shadow: 0 0 6px rgba(126, 224, 255, 0.45);
+}
+
+.blizzard-pip.is-queued {
+  border-color: #ffd36b;
+  color: #ffe39b;
+}
+
+.blizzard-speed-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.blizzard-speed-label {
+  font-size: 11px;
+  color: #a9d0ec;
+  white-space: nowrap;
+}
+
+.blizzard-speed-row input[type="range"] {
+  flex: 1;
+  accent-color: #66ccff;
+}
+
+.blizzard-speed-val {
+  min-width: 54px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: #cfeaff;
+}
+
+.blizzard-gate-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #9ec8e6;
+}
+
+.blizzard-gate-text.is-locked {
+  color: #ffbe7a;
+}
+
+.blizzard-check-inline,
+.blizzard-select-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #cde6fa;
+  white-space: nowrap;
+}
+
+.blizzard-select-inline select,
+.blizzard-outrider-select {
+  background: #102036;
+  color: #e6f2ff;
+  border: 1px solid rgba(132, 214, 255, 0.35);
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 11px;
+  height: 24px;
+}
+
+.blizzard-hp-readout {
+  font-weight: 700;
+  color: #9ff0cc;
+  font-variant-numeric: tabular-nums;
+}
+
+.blizzard-hp-readout.is-damaged {
+  color: #ff9c84;
+}
+
+.blizzard-hp-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.blizzard-hp-bar__fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2fb888, #5ae0b2);
+  transition: width 160ms ease;
+}
+
+.blizzard-hp-bar__fill.is-damaged {
+  background: linear-gradient(90deg, #c93838, #ff7a48);
+}
+
+.blizzard-alert {
+  font-size: 11px;
+  color: #ffb09c;
+  background: rgba(196, 48, 48, 0.24);
+  border: 1px solid rgba(255, 118, 96, 0.42);
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+
+.blizzard-pilot-summary {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #cbe7fb;
+}
+
+.blizzard-pilot-mods {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.blizzard-btn-row {
+  display: flex;
+  gap: 5px;
+}
+
+.blizzard-btn-row > .blizzard-btn,
+.blizzard-btn-row > .blizzard-outrider-select {
+  flex: 1;
+}
+
+.blizzard-btn-grid--6 {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.blizzard-steer-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.25fr 1fr 1fr;
+  gap: 4px;
+}
+
+.blizzard-reindeer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.blizzard-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(138, 210, 255, 0.32);
+  background: rgba(34, 62, 98, 0.78);
+  color: #eef7ff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.blizzard-btn:hover:not(:disabled) {
+  background: rgba(54, 96, 148, 0.92);
+  border-color: #9be2ff;
+}
+
+.blizzard-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.blizzard-btn--xs {
+  padding: 3px 4px;
+  font-size: 10.5px;
+}
+
+.blizzard-btn--sm {
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+.blizzard-btn--primary {
+  background: linear-gradient(180deg, #1f6fa8, #164e7a);
+  border-color: #6cc9ff;
+}
+
+.blizzard-btn--launch {
+  background: linear-gradient(180deg, #278a6a, #195f49);
+  border-color: #6ef0be;
+}
+
+.blizzard-btn--step {
+  background: linear-gradient(180deg, #b85e19, #853d0c);
+  border-color: #ffbc72;
+  font-size: 12.5px;
+  padding: 7px 10px;
+}
+
+.blizzard-btn--truesight {
+  background: linear-gradient(180deg, #5c3a94, #3d2468);
+  border-color: #caa4ff;
+}
+
+.blizzard-btn--accent {
+  background: linear-gradient(180deg, #2a6399, #1d446b);
+  border-color: #84d0ff;
+}
+
+.blizzard-btn--danger {
+  background: rgba(154, 38, 44, 0.78);
+  border-color: rgba(255, 130, 130, 0.45);
+}
+
+.blizzard-btn--heal {
+  background: rgba(32, 122, 86, 0.78);
+  border-color: rgba(114, 240, 186, 0.45);
+}
+
+.blizzard-btn--hitch {
+  background: linear-gradient(180deg, #8b6819, #5e440d);
+  border-color: #ffd87a;
+  font-size: 10.5px;
+  padding: 5px 4px;
+}
+
+.blizzard-btn--maneuver {
+  background: linear-gradient(180deg, #1b6d7c, #114954);
+  border-color: #7eeeff;
+  font-size: 10.5px;
+  padding: 5px 4px;
+}
+
+.blizzard-btn--rudolph {
+  border-color: #ff7c8c;
+}
+
+.blizzard-btn--maneuver.is-used {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.blizzard-btn--winch {
+  background: rgba(128, 92, 34, 0.76);
+  border-color: rgba(246, 206, 118, 0.55);
+}
+
+.blizzard-pill {
+  background: #d94646;
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.blizzard-link-btn {
+  background: none;
+  border: none;
+  color: #84d6ff;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 3px;
+  text-decoration: underline;
+}
+
+/* Chat Cards */
+.blizzard-card {
+  background: linear-gradient(180deg, #112034, #0b1626);
+  border: 1px solid #4d8fc0;
+  border-left: 4px solid #66ccff;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #e8f4ff;
+  font-size: 12.5px;
+}
+
+.blizzard-card header {
+  margin-bottom: 5px;
+  color: #9ce0ff;
+  font-size: 13px;
+}
+
+.blizzard-card p,
+.blizzard-card ul {
+  margin: 4px 0;
+}
+
+.blizzard-card--collision {
+  border-left-color: #ff5b5b;
+}
+
+.blizzard-card--collision header {
+  color: #ff9c9c;
+}
+
+.blizzard-card--boss {
+  border-left-color: #d070ff;
+}
+
+.blizzard-card--rescue {
+  border-left-color: #ffd56b;
+}
+
+.blizzard-card--rescue header {
+  color: #ffe294;
+}
+
+.blizzard-card--truesight {
+  border-left-color: #b482ff;
+}
+
+.blizzard-card--shatter {
+  border-left-color: #5ee6b5;
+}
+
+.blizzard-card--winch {
+  border-left-color: #f0b858;
+}
+
+.blizzard-warn {
+  color: #ffae88;
+}
+
+.blizzard-hint {
+  font-size: 11.5px;
+  color: #b5d6ee;
+}

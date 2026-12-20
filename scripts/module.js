@@ -1,7 +1,211 @@
-Hooks.once('init', async function() {
+import { MODULE_ID } from "./constants.js";
+import { BlizzardConveyorLayer } from "./conveyor-layer.js";
+import { BlizzardDirectorHUD } from "./director-hud.js";
+import {
+  advanceNextPatch,
+  ensureEncounterActors,
+  handleActorHpChange,
+  hitchRescuedReindeer,
+  postPilotCheckCard,
+  spawnEncounterEntity,
+  triggerReindeerManeuver,
+  triggerViggoTruesight
+} from "./encounter-engine.js";
+import { registerSettings } from "./settings.js";
+import {
+  activateCurrentSceneAsSleighride,
+  autoSeatPartyTokens,
+  createEncounterScene,
+  handleTokenPositionChange,
+  shiftSleighLane,
+  syncVehicleAndHarnessTiles,
+  winchOutridersAboard
+} from "./sleigh-controller.js";
 
+/** @type {BlizzardConveyorLayer | null} */
+let activeConveyorLayer = null;
+
+/** @type {BlizzardDirectorHUD | null} */
+let directorHud = null;
+
+function getDirectorHud() {
+  if (!directorHud) {
+    directorHud = new BlizzardDirectorHUD();
+  }
+  return directorHud;
+}
+
+function rerenderHudIfOpen() {
+  if (directorHud?.rendered) {
+    directorHud.render();
+  }
+}
+
+async function mountConveyorForScene(scene) {
+  unmountConveyor();
+  if (!scene?.getFlag(MODULE_ID, "active")) return;
+
+  activeConveyorLayer = new BlizzardConveyorLayer(scene);
+  await activeConveyorLayer.mount();
+}
+
+function unmountConveyor() {
+  if (activeConveyorLayer) {
+    activeConveyorLayer.destroy();
+    activeConveyorLayer = null;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Foundry VTT v14 Lifecycle Hooks                                            */
+/* -------------------------------------------------------------------------- */
+
+Hooks.once("init", () => {
+  registerSettings(async (kind) => {
+    if (!activeConveyorLayer) return;
+    if (kind === "art") {
+      await activeConveyorLayer.reloadTextures();
+      if (game.user?.isGM && canvas.scene?.getFlag(MODULE_ID, "active")) {
+        await syncVehicleAndHarnessTiles(canvas.scene);
+      }
+    } else {
+      activeConveyorLayer.redrawStaticOverlays();
+    }
+  });
+
+  // Expose a clean public API for macros & GM debugging
+  const mod = game.modules.get(MODULE_ID);
+  if (mod) {
+    mod.api = {
+      openHUD: () => {
+        if (!game.user?.isGM) return ui.notifications.warn("Only the GM can open the Blizzard Sleighride Director HUD.");
+        getDirectorHud().render({ force: true });
+      },
+      createEncounterScene,
+      activateCurrentSceneAsSleighride,
+      ensureEncounterActors,
+      syncVehicleAndHarnessTiles,
+      shiftSleighLane,
+      autoSeatPartyTokens,
+      winchOutridersAboard,
+      advanceNextPatch,
+      triggerViggoTruesight,
+      hitchRescuedReindeer,
+      triggerReindeerManeuver,
+      postPilotCheckCard,
+      spawnEncounterEntity
+    };
+  }
 });
 
-Hooks.once('ready', async function() {
+Hooks.once("ready", () => {
+  console.log(`${MODULE_ID} | Ready on Foundry v${game.version} / dnd5e v${game.system.version}`);
+  if (game.user?.isGM && canvas.scene?.getFlag(MODULE_ID, "active")) {
+    getDirectorHud().render({ force: true });
+  }
+});
 
+/**
+ * Mount BlizzardConveyorLayer ONLY on scenes flagged with `active === true`.
+ */
+Hooks.on("canvasReady", async (canvasInstance) => {
+  const scene = canvasInstance?.scene ?? canvas.scene;
+  await mountConveyorForScene(scene);
+  if (game.user?.isGM && scene?.getFlag(MODULE_ID, "active")) {
+    getDirectorHud().render({ force: true });
+  } else {
+    rerenderHudIfOpen();
+  }
+});
+
+/**
+ * Cleanly dispose PIXI containers, sprites, masks, and tickers on canvasTearDown.
+ */
+Hooks.on("canvasTearDown", () => {
+  unmountConveyor();
+});
+
+/**
+ * React to scene flag changes across all connected clients (conveyor state, lane shifts,
+ * fog toggles, rescued reindeer, hull HP).
+ */
+Hooks.on("updateScene", async (scene, changes) => {
+  if (scene.id !== canvas.scene?.id) return;
+  const modFlags = foundry.utils.getProperty(changes, `flags.${MODULE_ID}`);
+  if (!modFlags) return;
+
+  const isActive = scene.getFlag(MODULE_ID, "active") === true;
+  if (isActive && !activeConveyorLayer) {
+    await mountConveyorForScene(scene);
+  } else if (!isActive && activeConveyorLayer) {
+    unmountConveyor();
+  } else if (activeConveyorLayer) {
+    activeConveyorLayer.redrawStaticOverlays();
+  }
+  rerenderHudIfOpen();
+});
+
+/**
+ * Automatic Dismount Detection + live safety tether refresh when tokens move.
+ */
+Hooks.on("updateToken", async (tokenDoc, changes, options, userId) => {
+  if (tokenDoc.parent?.id !== canvas.scene?.id) return;
+  if (!tokenDoc.parent?.getFlag(MODULE_ID, "active")) return;
+
+  if (game.user?.isGM) {
+    await handleTokenPositionChange(tokenDoc, changes);
+  }
+  activeConveyorLayer?.redrawStaticOverlays();
+  rerenderHudIfOpen();
+});
+
+Hooks.on("createToken", (tokenDoc) => {
+  if (tokenDoc.parent?.id !== canvas.scene?.id) return;
+  activeConveyorLayer?.redrawStaticOverlays();
+  rerenderHudIfOpen();
+});
+
+Hooks.on("deleteToken", (tokenDoc) => {
+  if (tokenDoc.parent?.id !== canvas.scene?.id) return;
+  activeConveyorLayer?.redrawStaticOverlays();
+  rerenderHudIfOpen();
+});
+
+/**
+ * Automatic 0 HP shatter for Cracked Iceberg / Massive Ice Shard / Cloaked Obsidian Spire,
+ * and non-lethal purification prompt for Corrupted Reindeer bosses.
+ */
+Hooks.on("updateActor", async (actor, changes) => {
+  if (!game.user?.isGM) return;
+  await handleActorHpChange(actor, changes);
+});
+
+Hooks.on("blizzardSleighrideStageChanged", () => {
+  rerenderHudIfOpen();
+});
+
+/**
+ * Foundry VTT v14 Scene Controls button (Record-based controls & tools with onChange).
+ */
+Hooks.on("getSceneControlButtons", (controls) => {
+  if (!game.user?.isGM) return;
+  const tokenControls = controls?.tokens;
+  if (!tokenControls?.tools) return;
+
+  tokenControls.tools.blizzardSleighrideHud = {
+    name: "blizzardSleighrideHud",
+    title: "BLIZZARD.ControlTitle",
+    icon: "fa-solid fa-sleigh",
+    order: Object.keys(tokenControls.tools).length,
+    button: true,
+    visible: game.user.isGM,
+    onChange: () => {
+      const hud = getDirectorHud();
+      if (hud.rendered) {
+        hud.close();
+      } else {
+        hud.render({ force: true });
+      }
+    }
+  };
 });

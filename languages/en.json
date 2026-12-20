@@ -1,3 +1,56 @@
 {
-    "MODULE.hello": "hello"
+  "BLIZZARD": {
+    "Title": "Blizzard Sleighride",
+    "HudTitle": "Blizzard Sleighride Director",
+    "ControlTitle": "Blizzard Sleighride Director HUD",
+    "Settings": {
+      "OutriderDefaultPlacement": {
+        "Name": "Default Outrider Seating",
+        "Hint": "Where Auto-Seat places Milo and Noatak by default: on the outer brass Side-Runner Handholds (cols 0 & 4) or Riding Flank Reindeer (row 17)."
+      },
+      "OutriderPlacement": {
+        "SideRunners": "Side-Runner Handholds (Default)",
+        "FlankReindeer": "Riding Flank Reindeer (Row 17)"
+      },
+      "ShowLaneDividers": {
+        "Name": "Show Tactical Lane Dividers",
+        "Hint": "Render subtle vertical lane dividers and depth band markers across the 25x25 encounter grid."
+      },
+      "ShowWhiteoutMask": {
+        "Name": "Enable Storm Whiteout & Beacon Mask",
+        "Hint": "Render escalating blizzard visibility masks over Band 1/2 and Rudolph's dynamic Crimson Beacon Cone in Section 4."
+      },
+      "DefaultScrollSpeed": {
+        "Name": "Default Launch Scroll Speed (px/s)",
+        "Hint": "Initial conveyor scroll speed in pixels per second upon launching from the Snowglobe Edge."
+      },
+      "Art": {
+        "transition1": { "Name": "Tile 1: Transition 1 — Snowglobe Edge", "Hint": "2500x2500 or 2500x1250 launch rim tile. Top edge matches Section 1." },
+        "section1": { "Name": "Tile 2: Section 1 — Outer Void (Loop)", "Hint": "2500x2500 self-looping aurora void tile (Dasher rescue)." },
+        "transition2": { "Name": "Tile 3: Transition 2 — Into Gale", "Hint": "2500x1250 transition from Section 1 to Section 2." },
+        "section2": { "Name": "Tile 4: Section 2 — Gale & Debris (Loop)", "Hint": "2500x2500 self-looping heavy gale tile (Dancer rescue)." },
+        "transition3": { "Name": "Tile 5: Transition 3 — Into Storm", "Hint": "2500x1250 transition from Section 2 to Section 3." },
+        "section3": { "Name": "Tile 6: Section 3 — Heavy Storm (Loop)", "Hint": "2500x2500 self-looping heavy storm tile (Rudolph rescue)." },
+        "transition4": { "Name": "Tile 7: Transition 4 — Into Maelstrom", "Hint": "2500x1250 transition from Section 3 to Section 4." },
+        "section4": { "Name": "Tile 8: Section 4 — Maelstrom Gauntlet (Loop)", "Hint": "2500x2500 self-looping peak whiteout maelstrom tile." },
+        "finalLanding": { "Name": "Tile 9: Final Section — Castle Landing Pad", "Hint": "2500x2500 end-cap tile outside the Snow Queen's Ice Castle." },
+        "sleighBody": { "Name": "Vehicle Art: 3x3 Compact Sleigh", "Hint": "3x3 sleigh body with 5 seat rings and outer side-runner handholds." },
+        "reindeerBase": { "Name": "Harness Art: Base Reindeer", "Hint": "Non-blocking hitched reindeer tile for the base 6 harness positions." },
+        "reindeerFlank": { "Name": "Harness Art: Saddled Flank Reindeer", "Hint": "Non-blocking hitched reindeer tile with saddle straps for outriders." },
+        "reindeerDasher": { "Name": "Harness Art: Purified Dasher", "Hint": "Non-blocking purified Dasher harness tile." },
+        "reindeerDancer": { "Name": "Harness Art: Purified Dancer", "Hint": "Non-blocking purified Dancer harness tile." },
+        "reindeerRudolph": { "Name": "Harness Art: Purified Rudolph", "Hint": "Non-blocking purified Rudolph lead harness tile with crimson nose glow." },
+        "corruptedDasher": { "Name": "Token Art: Corrupted Dasher", "Hint": "Token image for the Corrupted Dasher boss actor." },
+        "corruptedDancer": { "Name": "Token Art: Corrupted Dancer", "Hint": "Token image for the Corrupted Dancer boss actor." },
+        "corruptedRudolph": { "Name": "Token Art: Corrupted Rudolph", "Hint": "Token image for the Corrupted Rudolph boss actor." },
+        "crackedIceberg": { "Name": "Obstacle Art: Cracked Iceberg (1-Lane)", "Hint": "Targetable 1-lane iceberg hazard token." },
+        "massiveIceShard": { "Name": "Obstacle Art: Massive Ice Shard (2-Lane)", "Hint": "Targetable 2-lane massive ice shard token." },
+        "driftingIceFloe": { "Name": "Obstacle Art: Drifting Ice Floe", "Hint": "Stepping platform for dismounted outriders." },
+        "illusoryIceWall": { "Name": "Mirage Art: Illusory Ice Wall", "Hint": "Mirror-mirage hazard that looks solid until revealed by Truesight." },
+        "cloakedObsidianSpire": { "Name": "Mirage Art: Cloaked Obsidian Spire", "Hint": "Hidden obsidian spire revealed by Viggo's Truesight." },
+        "frostPeryton": { "Name": "Monster Art: Frost-Winged Peryton", "Hint": "Aerial harasser token for Sections 3–4." },
+        "mirrorHawk": { "Name": "Monster Art: Mirror-Hawk", "Hint": "Aerial mirror-shard harasser token for Sections 3–4." }
+      }
+    }
+  }
 }

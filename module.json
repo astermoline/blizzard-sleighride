@@ -1,31 +1,32 @@
 {
-  "id": "module",
-  "title": "New Module",
-  "description": "",
-  "version": "#{VERSION}#",
-  "library": "false",
-  "manifestPlusVersion": "1.2.0",
+  "id": "blizzard-sleighride",
+  "title": "Blizzard Sleighride — Stationary Sleigh Treadmill",
+  "description": "A standalone Foundry VTT v14 / dnd5e v6.1.2 vertical-scroller vehicle encounter module featuring a 9-tile leapfrog & transition PIXI background conveyor, 5-lane / 3-band tactical grid, compact 3x3 5-seat sleigh with non-blocking reindeer harness tiles and side-runner outriders, targetable hazards & mirror-mirages, Corrupted Reindeer boss rescues, and an ApplicationV2 GM Director HUD.",
+  "version": "1.0.0",
   "compatibility": {
-    "minimum": 10,
-    "verified": 10,
-    "maximum": 11
+    "minimum": "14",
+    "verified": "14"
   },
   "authors": [
     {
-      "name": "The League of Extraordinary FVTT Developers",
-      "url": "https://github.com/League-of-Foundry-Developers",
-      "discord": "discordID#0001"
+      "name": "Blizzard Sleighride Encounter Team"
     }
   ],
   "relationships": {
-    "systems": [],
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "6.0.0",
+          "verified": "6.1.2"
+        }
+      }
+    ],
     "requires": []
   },
   "esmodules": [
     "scripts/module.js"
-  ],
-  "scripts": [
-    "scripts/lib/lib.js"
   ],
   "styles": [
     "styles/module.css"
@@ -37,15 +38,6 @@
       "path": "languages/en.json"
     }
   ],
-  "url": "#{URL}#",
-  "manifest": "#{MANIFEST}#",
-  "download": "#{DOWNLOAD}#",
   "license": "LICENSE",
-  "readme": "README.md",
-  "media": [
-    {
-      "type": "icon",
-      "url": "https://avatars2.githubusercontent.com/u/71292812?s=400&u=ccdb4eeb7abf551ca8f314e5a9bfd0479a4d3d41&v=4"
-    }
-  ]
+  "readme": "README.md"
 }

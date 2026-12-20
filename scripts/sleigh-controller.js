@@ -1,0 +1,532 @@
+import {
+  GRID_DISTANCE,
+  GRID_SIZE,
+  MODULE_ID,
+  SCENE_HEIGHT,
+  SCENE_WIDTH,
+  SEAT_DEFINITIONS,
+  SLEIGH_GEOMETRY,
+  defaultConveyorState,
+  defaultEncounterState,
+  laneToCol
+} from "./constants.js";
+import { getArtPath } from "./settings.js";
+import {
+  computeLaneShiftBatch,
+  computeVehicleTileLayout,
+  getSeatGridPosition,
+  isCellOnSideRunner,
+  isTokenAttachedToSleigh,
+  tokenToGridCell
+} from "./sleigh-geometry.js";
+
+/**
+ * Tracks whether we are currently executing a synchronized sleigh shift so our
+ * `updateToken` hook does not misclassify attached passengers as dismounted mid-move.
+ */
+let _isBatchShifting = false;
+
+export function isBatchShifting() {
+  return _isBatchShifting;
+}
+
+/**
+ * Read merged encounter flag state from a scene.
+ */
+export function getEncounterState(scene) {
+  return foundry.utils.mergeObject(
+    defaultEncounterState(),
+    scene?.getFlag(MODULE_ID, "encounter") ?? {},
+    { inplace: false }
+  );
+}
+
+/**
+ * Read merged conveyor flag state from a scene.
+ */
+export function getConveyorState(scene) {
+  return foundry.utils.mergeObject(
+    defaultConveyorState(),
+    scene?.getFlag(MODULE_ID, "conveyor") ?? {},
+    { inplace: false }
+  );
+}
+
+/**
+ * Create a fresh 25x25 (2500x2500 px, 100px grid, 5ft/sq) Blizzard Sleighride scene
+ * configured for Foundry VTT v14 with the Sleigh Tile and Base 6 non-blocking Reindeer
+ * Harness Tiles already deployed in Lane 3 (Cols 10-14).
+ */
+export async function createEncounterScene(name = "Blizzard Sleighride — Stationary Treadmill") {
+  const outriderPlacement = game.settings.get(MODULE_ID, "outriderDefaultPlacement") ?? "sideRunners";
+  const showLaneDividers = game.settings.get(MODULE_ID, "showLaneDividers") ?? true;
+  const showWhiteoutMask = game.settings.get(MODULE_ID, "showWhiteoutMask") ?? true;
+
+  const encounter = {
+    ...defaultEncounterState(),
+    outriderPlacement,
+    showLaneDividers,
+    showWhiteoutMask
+  };
+  const conveyor = defaultConveyorState();
+
+  const sceneData = {
+    name,
+    width: SCENE_WIDTH,
+    height: SCENE_HEIGHT,
+    padding: 0,
+    backgroundColor: "#0a1024",
+    grid: {
+      type: CONST.GRID_TYPES.SQUARE,
+      size: GRID_SIZE,
+      distance: GRID_DISTANCE,
+      units: "ft",
+      alpha: 0.16,
+      color: "#a8d8ff"
+    },
+    tokenVision: false,
+    fog: { exploration: false },
+    initial: {
+      x: SCENE_WIDTH / 2,
+      y: 1650,
+      scale: 0.48
+    },
+    flags: {
+      [MODULE_ID]: {
+        active: true,
+        conveyor,
+        encounter
+      }
+    }
+  };
+
+  const scene = await Scene.create(sceneData);
+  await syncVehicleAndHarnessTiles(scene);
+  await scene.activate();
+  ui.notifications.info(`Created & activated "${scene.name}" (25×25 grid, 5 lanes, 3 depth bands).`);
+  return scene;
+}
+
+/**
+ * Initialize or convert the currently viewed scene into an active Blizzard Sleighride scene.
+ */
+export async function activateCurrentSceneAsSleighride(scene = canvas.scene) {
+  if (!scene) return createEncounterScene();
+  const encounter = getEncounterState(scene);
+  const conveyor = getConveyorState(scene);
+  await scene.update({
+    width: SCENE_WIDTH,
+    height: SCENE_HEIGHT,
+    padding: 0,
+    "grid.size": GRID_SIZE,
+    "grid.distance": GRID_DISTANCE,
+    "grid.units": "ft",
+    [`flags.${MODULE_ID}.active`]: true,
+    [`flags.${MODULE_ID}.encounter`]: encounter,
+    [`flags.${MODULE_ID}.conveyor`]: conveyor
+  });
+  await syncVehicleAndHarnessTiles(scene);
+  return scene;
+}
+
+/**
+ * Ensure the 3x3 Sleigh Tile (with side-runner extensions) and all currently active
+ * Reindeer Harness Tiles exist as NON-BLOCKING locked TileDocuments below the Token Layer.
+ */
+export async function syncVehicleAndHarnessTiles(scene) {
+  if (!scene) return;
+  const encounter = getEncounterState(scene);
+  const layout = computeVehicleTileLayout(encounter.laneIndex, encounter.rescued);
+
+  const existingBySlot = new Map();
+  for (const tile of scene.tiles) {
+    const slotId = tile.getFlag(MODULE_ID, "vehicleSlot");
+    if (slotId) existingBySlot.set(slotId, tile);
+  }
+
+  const desiredSpecs = [
+    {
+      slotId: "sleighBody",
+      artKey: "sleighBody",
+      x: layout.sleigh.x,
+      y: layout.sleigh.y,
+      width: layout.sleigh.width,
+      height: layout.sleigh.height,
+      sort: 15
+    },
+    ...layout.reindeer.map((r, idx) => ({
+      slotId: r.slotId,
+      artKey: r.artKey,
+      x: r.x,
+      y: r.y,
+      width: r.width,
+      height: r.height,
+      sort: 20 + idx
+    }))
+  ];
+
+  const desiredIds = new Set(desiredSpecs.map((s) => s.slotId));
+  const toCreate = [];
+  const toUpdate = [];
+  const toDelete = [];
+
+  for (const spec of desiredSpecs) {
+    const src = getArtPath(spec.artKey);
+    const existing = existingBySlot.get(spec.slotId);
+    if (!existing) {
+      toCreate.push({
+        texture: { src },
+        x: spec.x,
+        y: spec.y,
+        width: spec.width,
+        height: spec.height,
+        elevation: 0,
+        sort: spec.sort,
+        locked: true,
+        overhead: false,
+        alpha: 1,
+        flags: {
+          [MODULE_ID]: {
+            isVehicleTile: true,
+            vehicleSlot: spec.slotId
+          }
+        }
+      });
+    } else {
+      const needsUpdate =
+        existing.x !== spec.x ||
+        existing.y !== spec.y ||
+        existing.width !== spec.width ||
+        existing.height !== spec.height ||
+        existing.texture?.src !== src ||
+        existing.locked !== true;
+      if (needsUpdate) {
+        toUpdate.push({
+          _id: existing.id,
+          "texture.src": src,
+          x: spec.x,
+          y: spec.y,
+          width: spec.width,
+          height: spec.height,
+          elevation: 0,
+          sort: spec.sort,
+          locked: true
+        });
+      }
+    }
+  }
+
+  for (const [slotId, tile] of existingBySlot.entries()) {
+    if (!desiredIds.has(slotId)) {
+      toDelete.push(tile.id);
+    }
+  }
+
+  if (toDelete.length) await scene.deleteEmbeddedDocuments("Tile", toDelete);
+  if (toCreate.length) await scene.createEmbeddedDocuments("Tile", toCreate);
+  if (toUpdate.length) await scene.updateEmbeddedDocuments("Tile", toUpdate);
+}
+
+/**
+ * Identify tokens eligible to ride on the sleigh (excludes obstacles, mirages, aerial monsters, and corrupted bosses).
+ */
+export function getPartyRideableTokens(scene) {
+  return scene.tokens.filter((tok) => {
+    const role = tok.getFlag(MODULE_ID, "entityRole");
+    if (role === "obstacle" || role === "floe" || role === "mirage" || role === "monster" || role === "boss") {
+      return false;
+    }
+    // Treat player characters / friendly / neutral non-hazard tokens as potential riders
+    const actorType = tok.actor?.type;
+    if (actorType === "character") return true;
+    if (tok.disposition === CONST.TOKEN_DISPOSITIONS.FRIENDLY) return true;
+    return Boolean(tok.getFlag(MODULE_ID, "seatId"));
+  });
+}
+
+/**
+ * Shift the Sleigh, all active Reindeer Harness Tiles, and EVERY PC token currently
+ * anywhere inside the Combined Attached Passenger Footprint by `deltaLanes` (-2, -1, +1, +2)
+ * in synchronized batch updates via `scene.updateEmbeddedDocuments`.
+ */
+export async function shiftSleighLane(scene, deltaLanes) {
+  if (!scene) return null;
+  const encounter = getEncounterState(scene);
+  const vehicleTiles = scene.tiles.filter((t) => t.getFlag(MODULE_ID, "isVehicleTile") === true);
+  const rideableTokens = getPartyRideableTokens(scene);
+
+  const batch = computeLaneShiftBatch({
+    currentLane: encounter.laneIndex,
+    deltaLanes,
+    vehicleTiles,
+    passengerTokens: rideableTokens,
+    gridSize: scene.grid?.size ?? GRID_SIZE
+  });
+
+  if (!batch) {
+    ui.notifications.warn("Sleigh is already at the outer edge of the 5-lane flight corridor.");
+    return null;
+  }
+
+  _isBatchShifting = true;
+  try {
+    // Synchronized batch update of vehicle tiles + attached passengers
+    const promises = [];
+    if (batch.tileUpdates.length) {
+      promises.push(scene.updateEmbeddedDocuments("Tile", batch.tileUpdates));
+    }
+    if (batch.tokenUpdates.length) {
+      promises.push(scene.updateEmbeddedDocuments("Token", batch.tokenUpdates, { animate: true }));
+    }
+    await Promise.all(promises);
+
+    // Persist new lane index
+    await scene.setFlag(MODULE_ID, "encounter", {
+      ...encounter,
+      laneIndex: batch.targetLane
+    });
+  } finally {
+    _isBatchShifting = false;
+  }
+
+  return batch;
+}
+
+/**
+ * Handle a player/GM dragging a token on an active Blizzard Sleighride scene.
+ * Automatically toggles `flags.blizzard-sleighride.dismounted` when dragged outside
+ * or back inside the Combined Attached Passenger Footprint.
+ */
+export async function handleTokenPositionChange(tokenDoc, changes) {
+  if (_isBatchShifting) return;
+  if (changes.x === undefined && changes.y === undefined) return;
+  const scene = tokenDoc.parent;
+  if (!scene?.getFlag(MODULE_ID, "active")) return;
+
+  const role = tokenDoc.getFlag(MODULE_ID, "entityRole");
+  if (role === "obstacle" || role === "floe" || role === "mirage" || role === "monster" || role === "boss") {
+    return;
+  }
+  const isPartyCandidate =
+    tokenDoc.actor?.type === "character" ||
+    tokenDoc.disposition === CONST.TOKEN_DISPOSITIONS.FRIENDLY ||
+    Boolean(tokenDoc.getFlag(MODULE_ID, "seatId"));
+  if (!isPartyCandidate) return;
+
+  const encounter = getEncounterState(scene);
+  const gridSize = scene.grid?.size ?? GRID_SIZE;
+  const attached = isTokenAttachedToSleigh(tokenDoc, encounter.laneIndex, gridSize);
+  const currentlyDismounted = tokenDoc.getFlag(MODULE_ID, "dismounted") === true;
+
+  if (!attached && !currentlyDismounted) {
+    await tokenDoc.setFlag(MODULE_ID, "dismounted", true);
+    ui.notifications.info(`${tokenDoc.name} dismounted from the sleigh! Safety-tether attached to Milgi's winch.`);
+  } else if (attached && currentlyDismounted) {
+    await tokenDoc.setFlag(MODULE_ID, "dismounted", false);
+    ui.notifications.info(`${tokenDoc.name} is back aboard the sleigh footprint.`);
+  }
+
+  // Auto-update Milo's side-runner counterweight status if Milo moved
+  if (tokenDoc.name?.toLowerCase().includes("milo")) {
+    const { col, row } = tokenToGridCell(tokenDoc, gridSize);
+    const onRunner = isCellOnSideRunner(col, row, encounter.laneIndex);
+    if (encounter.miloCounterweight !== onRunner) {
+      await scene.setFlag(MODULE_ID, "encounter", { ...encounter, miloCounterweight: onRunner });
+    }
+  }
+}
+
+/**
+ * Pull all Dismounted PC tokens back aboard their side-runner handhold or assigned seat
+ * via Milgi's winch post (`[Winch Outriders Aboard]`).
+ */
+export async function winchOutridersAboard(scene) {
+  if (!scene) return 0;
+  const encounter = getEncounterState(scene);
+  const dismounted = scene.tokens.filter((t) => t.getFlag(MODULE_ID, "dismounted") === true);
+
+  if (!dismounted.length) {
+    ui.notifications.info("No dismounted riders are currently on the safety tether.");
+    return 0;
+  }
+
+  const fallbackSeats = ["portOutrider", "starboardOutrider", "shotgun", "rearHearth", "portMid", "starboardMid"];
+  let fallbackIdx = 0;
+  const updates = [];
+  const names = [];
+
+  for (const tok of dismounted) {
+    let seatId = tok.getFlag(MODULE_ID, "seatId");
+    if (!seatId) {
+      const lower = (tok.name ?? "").toLowerCase();
+      const matched = SEAT_DEFINITIONS.find((s) => s.matchTerms.some((term) => lower.includes(term)));
+      seatId = matched?.id ?? fallbackSeats[fallbackIdx++ % fallbackSeats.length];
+    }
+    const pos = getSeatGridPosition(seatId, encounter.laneIndex, encounter.rescued, encounter.outriderPlacement);
+    if (!pos) continue;
+    updates.push({
+      _id: tok.id,
+      x: pos.x,
+      y: pos.y,
+      [`flags.${MODULE_ID}.dismounted`]: false,
+      [`flags.${MODULE_ID}.seatId`]: seatId
+    });
+    names.push(tok.name);
+  }
+
+  _isBatchShifting = true;
+  try {
+    await scene.updateEmbeddedDocuments("Token", updates, { animate: true });
+  } finally {
+    _isBatchShifting = false;
+  }
+
+  await ChatMessage.create({
+    speaker: { alias: "Milgi Bronzehell — Sleigh Winch" },
+    content: `
+      <div class="blizzard-card blizzard-card--winch">
+        <header><i class="fa-solid fa-anchor"></i> <strong>Winch Outriders Aboard!</strong></header>
+        <p>Milgi cranks the starboard brass winch drum, reeling <strong>${names.join(", ")}</strong> cleanly back onto the sleigh!</p>
+        <p class="blizzard-hint">Optional brace check if under heavy gale: [[/check skill=ath dc=12]] or [[/check skill=acr dc=12]]</p>
+      </div>
+    `
+  });
+
+  return updates.length;
+}
+
+/**
+ * Auto-seat party tokens into the 5 interior sleigh seats, Viggo's Lookout Mount,
+ * and Milo/Noatak's Side-Runner Handholds (or Flank Reindeer based on toggle).
+ */
+export async function autoSeatPartyTokens(scene, outriderPlacementOverride = null) {
+  if (!scene) return 0;
+  const encounter = getEncounterState(scene);
+  const placement = outriderPlacementOverride ?? encounter.outriderPlacement ?? "sideRunners";
+
+  if (placement !== encounter.outriderPlacement) {
+    await scene.setFlag(MODULE_ID, "encounter", { ...encounter, outriderPlacement: placement });
+  }
+
+  const partyTokens = getPartyRideableTokens(scene);
+  const claimedSeatIds = new Set();
+  const matchedTokenIds = new Set();
+  const updates = [];
+  const toCreate = [];
+
+  // Pass 1: Match existing scene tokens to canonical seats by name or existing seatId flag
+  for (const seat of SEAT_DEFINITIONS) {
+    const match = partyTokens.find((tok) => {
+      if (matchedTokenIds.has(tok.id)) return false;
+      if (tok.getFlag(MODULE_ID, "seatId") === seat.id) return true;
+      const lower = (tok.name ?? "").toLowerCase();
+      return seat.matchTerms.some((term) => lower.includes(term));
+    });
+    if (match) {
+      const pos = getSeatGridPosition(seat.id, encounter.laneIndex, encounter.rescued, placement);
+      claimedSeatIds.add(seat.id);
+      matchedTokenIds.add(match.id);
+      updates.push({
+        _id: match.id,
+        x: pos.x,
+        y: pos.y,
+        [`flags.${MODULE_ID}.seatId`]: seat.id,
+        [`flags.${MODULE_ID}.dismounted`]: false
+      });
+    }
+  }
+
+  // Pass 2: Assign any remaining unmatched scene party tokens to open seats
+  for (const tok of partyTokens) {
+    if (matchedTokenIds.has(tok.id)) continue;
+    const openSeat = SEAT_DEFINITIONS.find((s) => !claimedSeatIds.has(s.id));
+    if (!openSeat) break;
+    const pos = getSeatGridPosition(openSeat.id, encounter.laneIndex, encounter.rescued, placement);
+    claimedSeatIds.add(openSeat.id);
+    matchedTokenIds.add(tok.id);
+    updates.push({
+      _id: tok.id,
+      x: pos.x,
+      y: pos.y,
+      [`flags.${MODULE_ID}.seatId`]: openSeat.id,
+      [`flags.${MODULE_ID}.dismounted`]: false
+    });
+  }
+
+  // Pass 3: If world has player character actors not yet on the scene, place them into remaining matching/open seats
+  const placedActorIds = new Set(scene.tokens.map((t) => t.actorId).filter(Boolean));
+  const unplacedPCs = game.actors.filter(
+    (a) => a.type === "character" && !placedActorIds.has(a.id)
+  );
+  for (const actor of unplacedPCs) {
+    const lower = (actor.name ?? "").toLowerCase();
+    let seat = SEAT_DEFINITIONS.find(
+      (s) => !claimedSeatIds.has(s.id) && s.matchTerms.some((term) => lower.includes(term))
+    );
+    if (!seat) {
+      seat = SEAT_DEFINITIONS.find((s) => !claimedSeatIds.has(s.id));
+    }
+    if (!seat) break;
+    const pos = getSeatGridPosition(seat.id, encounter.laneIndex, encounter.rescued, placement);
+    claimedSeatIds.add(seat.id);
+    const proto = await actor.getTokenDocument({
+      x: pos.x,
+      y: pos.y,
+      flags: {
+        [MODULE_ID]: {
+          seatId: seat.id,
+          dismounted: false
+        }
+      }
+    });
+    toCreate.push(proto.toObject());
+  }
+
+  _isBatchShifting = true;
+  try {
+    if (updates.length) await scene.updateEmbeddedDocuments("Token", updates, { animate: true });
+    if (toCreate.length) await scene.createEmbeddedDocuments("Token", toCreate);
+  } finally {
+    _isBatchShifting = false;
+  }
+
+  const totalSeated = updates.length + toCreate.length;
+  const modeLabel = placement === "flankReindeer" ? "Flank Reindeer (Row 17)" : "Side-Runner Handholds (Cols 0 & 4)";
+  ui.notifications.info(`Seated ${totalSeated} party token(s) — Outriders: ${modeLabel}.`);
+  return totalSeated;
+}
+
+/**
+ * When Dasher hitches forward at Row 15, automatically advance Viggo (or any token
+ * sitting on the Lookout Mount at relCol 1, row 16) forward to Row 15.
+ */
+export async function advanceLookoutRiderIfSeated(scene) {
+  if (!scene) return;
+  const encounter = getEncounterState(scene);
+  const baseCol = laneToCol(encounter.laneIndex);
+  const oldCol = baseCol + 1;
+  const oldRow = 16;
+  const gridSize = scene.grid?.size ?? GRID_SIZE;
+
+  const updates = [];
+  for (const tok of getPartyRideableTokens(scene)) {
+    const { col, row } = tokenToGridCell(tok, gridSize);
+    if (col === oldCol && row === oldRow) {
+      updates.push({
+        _id: tok.id,
+        y: 15 * gridSize,
+        [`flags.${MODULE_ID}.seatId`]: "lookout",
+        [`flags.${MODULE_ID}.dismounted`]: false
+      });
+    }
+  }
+
+  if (updates.length) {
+    _isBatchShifting = true;
+    try {
+      await scene.updateEmbeddedDocuments("Token", updates, { animate: true });
+    } finally {
+      _isBatchShifting = false;
+    }
+  }
+}

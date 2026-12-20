@@ -1,0 +1,245 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  DEFAULT_ART_PATHS,
+  MODULE_ID,
+  SCENE_HEIGHT,
+  STAGE_META,
+  STAGES,
+  defaultConveyorState,
+  defaultEncounterState
+} from "../scripts/constants.js";
+import {
+  buildLaunchState,
+  buildQueuedTransitionState,
+  buildSpeedUpdateState,
+  evaluateConveyorFrame
+} from "../scripts/conveyor-math.js";
+import {
+  computeLaneShiftBatch,
+  computeVehicleTileLayout,
+  getReindeerStatus,
+  getSeatGridPosition,
+  isCellInAttachedFootprint
+} from "../scripts/sleigh-geometry.js";
+import {
+  computePilotCheckSummary,
+  evaluateStageGate,
+  getTokenOccupiedLanes
+} from "../scripts/encounter-engine.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+test("module.json manifest strictly targets Foundry v14 & dnd5e >= 6.0.0 with zero external deps", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "module.json"), "utf8"));
+  assert.equal(manifest.id, MODULE_ID);
+  assert.equal(manifest.compatibility.minimum, "14");
+  assert.equal(manifest.compatibility.verified, "14");
+  assert.deepEqual(manifest.relationships.requires, []);
+  const dnd5eRel = manifest.relationships.systems.find((s) => s.id === "dnd5e");
+  assert.ok(dnd5eRel, "dnd5e system relationship must be present");
+  assert.equal(dnd5eRel.compatibility.minimum, "6.0.0");
+
+  for (const relPath of [...manifest.esmodules, ...manifest.styles, ...manifest.languages.map((l) => l.path)]) {
+    assert.ok(fs.existsSync(path.join(ROOT, relPath)), `Referenced file missing: ${relPath}`);
+  }
+});
+
+test("all bundled default art assets exist on disk", () => {
+  for (const [key, foundryPath] of Object.entries(DEFAULT_ART_PATHS)) {
+    const rel = foundryPath.replace(`modules/${MODULE_ID}/`, "");
+    const abs = path.join(ROOT, rel);
+    assert.ok(fs.existsSync(abs), `Missing bundled asset for ${key}: ${rel}`);
+    assert.ok(fs.statSync(abs).size > 200, `Asset looks empty for ${key}: ${rel}`);
+  }
+});
+
+test("conveyor math: docked, launch off T1, endless dual-strip leapfrog with 1px overlap guard", () => {
+  const docked = evaluateConveyorFrame(defaultConveyorState(), 1000);
+  assert.equal(docked.effectiveStage, STAGES.DOCKED);
+  assert.equal(docked.effectiveSpeed, 0);
+  assert.equal(docked.strips.length, 1);
+  assert.equal(docked.strips[0].y, 0);
+
+  // Launch at t=10000ms, 250 px/s -> 10 seconds to scroll 2500px
+  const launched = buildLaunchState(250, 10000);
+  const midLaunch = evaluateConveyorFrame(launched, 14000); // delta = 1000px
+  assert.equal(midLaunch.strips.length, 2);
+  assert.equal(midLaunch.strips[0].tileKey, "transition1");
+  assert.equal(midLaunch.strips[0].y, 1000);
+  assert.equal(midLaunch.strips[1].tileKey, "section1");
+  assert.equal(midLaunch.strips[1].y, 1000 - SCENE_HEIGHT + 1); // 1px overlap guard
+
+  // After T1 clears y >= 2500 (t=21000ms -> delta=2750px -> loopScroll=250px)
+  const inS1 = evaluateConveyorFrame(launched, 21000);
+  assert.equal(inS1.effectiveStage, STAGES.SECTION_1);
+  assert.equal(inS1.transitionComplete, true);
+  assert.equal(inS1.strips[0].y, 250);
+  assert.equal(inS1.strips[1].y, 250 - SCENE_HEIGHT + 1);
+
+  // Speed change mid-flight preserves scrollY seamlessly
+  const speedChanged = buildSpeedUpdateState(
+    { ...defaultConveyorState(), currentStage: STAGES.SECTION_1, anchorScrollY: 500, anchorTimestamp: 1000, speedPxPerSec: 200 },
+    350,
+    3000 // +400px -> scrollY = 900
+  );
+  assert.equal(speedChanged.anchorScrollY, 900);
+  assert.equal(speedChanged.speedPxPerSec, 350);
+});
+
+test("conveyor math: queued S1 -> T2 -> S2 transition splice has zero pop and hands off to leapfrog", () => {
+  const s1State = {
+    currentStage: STAGES.SECTION_1,
+    queuedNextStage: null,
+    anchorScrollY: 1200,
+    anchorTimestamp: 0,
+    speedPxPerSec: 250,
+    transitionCycleAnchor: null,
+    landed: false
+  };
+
+  // Queue at t=0 (scrollY=1200, cycle=0 -> spliceStartScrollY=2500)
+  const queued = buildQueuedTransitionState(s1State, 0);
+  assert.equal(queued.transitionCycleAnchor.fromStage, STAGES.SECTION_1);
+  assert.equal(queued.transitionCycleAnchor.transitionStage, STAGES.TRANSITION_2);
+  assert.equal(queued.transitionCycleAnchor.toStage, STAGES.SECTION_2);
+  assert.equal(queued.transitionCycleAnchor.spliceStartScrollY, 2500);
+
+  // At t=0 (delta = -1300): only S1 strips visible; T2 is completely above y=0 (zero pop!)
+  const f0 = evaluateConveyorFrame(queued, 0);
+  assert.ok(f0.strips.every((s) => s.tileKey === "section1"));
+
+  // Advance until T2 is entering (delta = 600 -> scrollY = 3100)
+  const speed = queued.speedPxPerSec;
+  const tMidT2 = ((3100 - queued.anchorScrollY) / speed) * 1000;
+  const fMid = evaluateConveyorFrame(queued, tMidT2);
+  const t2Strip = fMid.strips.find((s) => s.tileKey === "transition2");
+  assert.ok(t2Strip, "transition2 strip must be visible when delta=600");
+  assert.equal(fMid.effectiveStage, STAGES.TRANSITION_2);
+
+  // Advance past T2 bottom exit (delta = 2500 + 1250 + 100 = 3850 -> scrollY = 6350)
+  const tDone = ((6350 - queued.anchorScrollY) / speed) * 1000;
+  const fDone = evaluateConveyorFrame(queued, tDone);
+  assert.equal(fDone.transitionComplete, true);
+  assert.equal(fDone.effectiveStage, STAGES.SECTION_2);
+  assert.ok(fDone.strips.every((s) => s.tileKey === "section2"));
+  assert.equal(fDone.strips[0].y, 100);
+});
+
+test("conveyor math: Final Landing Pad smoothly decelerates to speed=0 at y=0", () => {
+  const s4State = {
+    currentStage: STAGES.SECTION_4,
+    queuedNextStage: null,
+    anchorScrollY: 2000,
+    anchorTimestamp: 0,
+    speedPxPerSec: 300,
+    transitionCycleAnchor: null,
+    landed: false
+  };
+  const queuedLanding = buildQueuedTransitionState(s4State, 0);
+  assert.equal(queuedLanding.transitionCycleAnchor.toStage, STAGES.FINAL_LANDING);
+  // stopScrollY = 2500 + 2500 = 5000; decel starts at 3900
+  const v0 = queuedLanding.speedPxPerSec;
+  const tEnterDecel = ((3900 - 2000) / v0) * 1000;
+  const tHalfDecel = tEnterDecel + (1100 / v0) * 1000; // halfway through T_decel = 2*1100/v0
+  const tEndDecel = tEnterDecel + ((2 * 1100) / v0) * 1000 + 50;
+
+  const fBefore = evaluateConveyorFrame(queuedLanding, tEnterDecel - 100);
+  const fMid = evaluateConveyorFrame(queuedLanding, tHalfDecel);
+  const fStop = evaluateConveyorFrame(queuedLanding, tEndDecel);
+
+  assert.equal(fBefore.effectiveSpeed, v0);
+  assert.ok(fMid.effectiveSpeed < v0 && fMid.effectiveSpeed > 0, "Should be mid-deceleration");
+  assert.equal(fStop.landed, true);
+  assert.equal(fStop.effectiveSpeed, 0);
+  assert.equal(fStop.strips.length, 1);
+  assert.equal(fStop.strips[0].tileKey, "finalLanding");
+  assert.equal(fStop.strips[0].y, 0);
+});
+
+test("sleigh geometry: Combined Passenger Footprint, Lookout shift, Outrider toggle, & Batch Lane Shift", () => {
+  const lane = 2; // Lane 3 (cols 10..14)
+  // Interior 5 seats
+  assert.equal(isCellInAttachedFootprint(11, 19, lane), true); // Emmet
+  assert.equal(isCellInAttachedFootprint(13, 19, lane), true); // Milgi
+  assert.equal(isCellInAttachedFootprint(11, 20, lane), true); // Kenia
+  assert.equal(isCellInAttachedFootprint(13, 20, lane), true); // Brynnar
+  assert.equal(isCellInAttachedFootprint(12, 21, lane), true); // Hilti
+  // Side-Runner Handholds (relCol 0 & 4, rows 19..21)
+  assert.equal(isCellInAttachedFootprint(10, 20, lane), true); // Milo
+  assert.equal(isCellInAttachedFootprint(14, 20, lane), true); // Noatak
+  // Reindeer Harness Zone (relCol 1..3, rows 14..18)
+  assert.equal(isCellInAttachedFootprint(11, 16, lane), true); // Viggo
+  assert.equal(isCellInAttachedFootprint(12, 14, lane), true); // Rudolph lead point
+  // Outside footprint (Dismounted!)
+  assert.equal(isCellInAttachedFootprint(9, 20, lane), false);  // Adjacent Lane 2
+  assert.equal(isCellInAttachedFootprint(15, 20, lane), false); // Adjacent Lane 4
+  assert.equal(isCellInAttachedFootprint(11, 13, lane), false); // Band 2 ahead of harness
+
+  // Viggo auto-shifts forward row 16 -> row 15 when Dasher is hitched
+  assert.equal(getSeatGridPosition("lookout", lane, { dasher: false }).row, 16);
+  assert.equal(getSeatGridPosition("lookout", lane, { dasher: true }).row, 15);
+
+  // Outriders toggle between Side-Runners and Flank Reindeer
+  const miloRunner = getSeatGridPosition("portOutrider", lane, {}, "sideRunners");
+  const miloFlank = getSeatGridPosition("portOutrider", lane, {}, "flankReindeer");
+  assert.deepEqual({ col: miloRunner.col, row: miloRunner.row }, { col: 10, row: 20 });
+  assert.deepEqual({ col: miloFlank.col, row: miloFlank.row }, { col: 11, row: 17 });
+
+  // Vehicle layout counts 6 base -> 7 -> 8 -> 9 reindeer tiles
+  assert.equal(computeVehicleTileLayout(lane, {}).reindeer.length, 6);
+  assert.equal(computeVehicleTileLayout(lane, { dasher: true }).reindeer.length, 7);
+  assert.equal(computeVehicleTileLayout(lane, { dasher: true, dancer: true, rudolph: true }).reindeer.length, 9);
+
+  // Synchronized batch lane shift moves attached riders & keeps dismounted outrider stationary
+  const batch = computeLaneShiftBatch({
+    currentLane: 2,
+    deltaLanes: 1,
+    vehicleTiles: [{ id: "t1", x: 1000 }],
+    passengerTokens: [
+      { id: "emmet", x: 1100, y: 1900, width: 1, height: 1 }, // attached (interior)
+      { id: "milo", x: 1000, y: 2000, width: 1, height: 1 },  // attached (side-runner)
+      { id: "noatak", x: 700, y: 1800, width: 1, height: 1 }  // dismounted in Lane 2!
+    ]
+  });
+  assert.equal(batch.targetLane, 3);
+  assert.equal(batch.dx, 500);
+  assert.equal(batch.tileUpdates[0].x, 1500);
+  assert.equal(batch.tokenUpdates.length, 2);
+  assert.deepEqual(batch.stayedDismounted, ["noatak"]);
+});
+
+test("stage progression gates, reindeer bonuses, pilot check DC, & multi-lane hazard footprints", () => {
+  assert.equal(evaluateStageGate(STAGES.SECTION_1, {}, false).allowed, false);
+  assert.equal(evaluateStageGate(STAGES.SECTION_1, {}, true).allowed, true);
+  assert.equal(evaluateStageGate(STAGES.SECTION_1, { dasher: true }, false).allowed, true);
+  assert.equal(evaluateStageGate(STAGES.SECTION_2, { dasher: true }, false).allowed, false);
+  assert.equal(evaluateStageGate(STAGES.SECTION_2, { dasher: true, dancer: true }, false).allowed, true);
+  assert.equal(evaluateStageGate(STAGES.SECTION_3, { dasher: true, dancer: true }, false).allowed, false);
+  assert.equal(evaluateStageGate(STAGES.SECTION_3, { dasher: true, dancer: true, rudolph: true }, false).allowed, true);
+  assert.equal(evaluateStageGate(STAGES.SECTION_4, { dasher: true, dancer: true, rudolph: true }, false).allowed, true);
+
+  const enc = {
+    ...defaultEncounterState(),
+    hullHp: 60, // < 75 => Damaged Runner (+2 DC)
+    crosswindPenalty: 2,
+    miloCounterweight: true,
+    rescued: { dasher: true, dancer: true, rudolph: false }
+  };
+  const pilot = computePilotCheckSummary(STAGES.SECTION_3, enc);
+  assert.equal(pilot.baseDC, 15);
+  assert.equal(pilot.damagedRunner, true);
+  assert.equal(pilot.effectiveDC, 19); // 15 + 2 crosswind + 2 damaged runner
+  assert.equal(pilot.reindeerBonus, 4);
+  assert.equal(pilot.miloBonus, 2);
+  assert.equal(pilot.totalBonus, 6);
+
+  // Massive Ice Shard spanning 2 lanes (lane 1 & lane 2 => x=600, width=7 => cols 6..12)
+  const lanes = getTokenOccupiedLanes({ x: 600, width: 7 });
+  assert.deepEqual(lanes, [1, 2]);
+  assert.equal(getReindeerStatus({ dasher: true, dancer: true, rudolph: true }).pilotingBonus, 6);
+});

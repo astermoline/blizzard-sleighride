@@ -1,0 +1,236 @@
+<section class="blizzard-hud">
+  {{#unless hasActiveScene}}
+    <div class="blizzard-empty">
+      <div class="blizzard-empty__icon"><i class="fa-solid fa-sleigh"></i></div>
+      <h3>Blizzard Sleighride Encounter</h3>
+      <p>The current scene is not an active Stationary Sleigh Treadmill scene.</p>
+      <div class="blizzard-btn-row">
+        <button type="button" class="blizzard-btn blizzard-btn--primary" data-action="createScene">
+          <i class="fa-solid fa-snowflake"></i> Create 25×25 Encounter Scene
+        </button>
+        {{#if hasViewedScene}}
+          <button type="button" class="blizzard-btn" data-action="activateCurrentScene">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Convert Current Scene
+          </button>
+        {{/if}}
+      </div>
+    </div>
+  {{else}}
+    <!-- 1. CONVEYOR STAGE BAR -->
+    <div class="blizzard-panel">
+      <div class="blizzard-panel__header">
+        <span class="blizzard-badge blizzard-badge--stage">{{stageLabel}}</span>
+        <span class="blizzard-meta">Patch #{{encounter.patchCount}} &bull; {{reindeer.count}}/9 Reindeer</span>
+      </div>
+
+      <div class="blizzard-stage-track">
+        {{#each stagePips as |pip|}}
+          <span class="blizzard-pip {{#if pip.active}}is-active{{/if}} {{#if pip.passed}}is-passed{{/if}} {{#if pip.queued}}is-queued{{/if}}"
+                title="{{pip.label}}">
+            {{pip.short}}
+          </span>
+        {{/each}}
+      </div>
+
+      <div class="blizzard-speed-row">
+        <label class="blizzard-speed-label" for="blizzard-speed-range">
+          <i class="fa-solid fa-gauge-high"></i> Speed
+        </label>
+        <input id="blizzard-speed-range" type="range" min="0" max="550" step="10"
+               value="{{conveyor.speedPxPerSec}}" data-role="speedSlider" />
+        <span class="blizzard-speed-val">{{conveyor.speedPxPerSec}} px/s</span>
+      </div>
+
+      <div class="blizzard-btn-row">
+        {{#if isDocked}}
+          <button type="button" class="blizzard-btn blizzard-btn--launch" data-action="launchSleigh">
+            <i class="fa-solid fa-rocket"></i> Launch Sleigh
+          </button>
+        {{else if isLanded}}
+          <button type="button" class="blizzard-btn blizzard-btn--success" data-action="resetDocked">
+            <i class="fa-solid fa-rotate-left"></i> Reset to Snowglobe Edge
+          </button>
+        {{else}}
+          <button type="button"
+                  class="blizzard-btn {{#if gate.allowed}}blizzard-btn--primary{{else}}blizzard-btn--locked{{/if}}"
+                  data-action="queueNextStage"
+                  {{#unless gate.allowed}}disabled{{/unless}}
+                  title="{{gate.reason}}">
+            <i class="fa-solid fa-forward-step"></i>
+            {{#if isQueued}}Queued → {{queuedLabel}}{{else}}Queue Next Transition &amp; Section{{/if}}
+          </button>
+        {{/if}}
+      </div>
+
+      {{#unless isDocked}}
+        {{#unless isLanded}}
+          <div class="blizzard-gate-bar">
+            <span class="blizzard-gate-text {{#unless gate.allowed}}is-locked{{/unless}}">{{gate.reason}}</span>
+            <label class="blizzard-check-inline" title="Bypass rescued reindeer progression gate">
+              <input type="checkbox" data-role="forceGateOverride" {{#if encounter.forceGateOverride}}checked{{/if}} />
+              GM Override
+            </label>
+          </div>
+        {{/unless}}
+      {{/unless}}
+    </div>
+
+    <!-- 2. SLEIGH HULL TRACKER -->
+    <div class="blizzard-panel">
+      <div class="blizzard-panel__header">
+        <span><i class="fa-solid fa-shield-halved"></i> <strong>Sleigh Hull</strong> (AC {{hullAC}}, DT {{damageThreshold}})</span>
+        <span class="blizzard-hp-readout {{#if damagedRunner}}is-damaged{{/if}}">
+          {{encounter.hullHp}} / {{encounter.maxHullHp}} HP
+        </span>
+      </div>
+      <div class="blizzard-hp-bar">
+        <div class="blizzard-hp-bar__fill {{#if damagedRunner}}is-damaged{{/if}}" style="width: {{hullPct}}%;"></div>
+      </div>
+      {{#if damagedRunner}}
+        <div class="blizzard-alert"><i class="fa-solid fa-triangle-exclamation"></i> Damaged Runner (&lt;75 HP): +2 Piloting DC Drag</div>
+      {{/if}}
+      <div class="blizzard-btn-grid blizzard-btn-grid--6">
+        <button type="button" class="blizzard-btn blizzard-btn--danger blizzard-btn--xs" data-action="hullDelta" data-delta="-30">-30</button>
+        <button type="button" class="blizzard-btn blizzard-btn--danger blizzard-btn--xs" data-action="hullDelta" data-delta="-20">-20</button>
+        <button type="button" class="blizzard-btn blizzard-btn--danger blizzard-btn--xs" data-action="hullDelta" data-delta="-10">-10</button>
+        <button type="button" class="blizzard-btn blizzard-btn--heal blizzard-btn--xs" data-action="hullDelta" data-delta="10">+10</button>
+        <button type="button" class="blizzard-btn blizzard-btn--heal blizzard-btn--xs" data-action="hullDelta" data-delta="25">+25</button>
+        <button type="button" class="blizzard-btn blizzard-btn--xs" data-action="hullCustom" title="Enter custom damage or repair">±...</button>
+      </div>
+    </div>
+
+    <!-- 3. PILOT CHECK & LANE STEERING -->
+    <div class="blizzard-panel">
+      <div class="blizzard-panel__header">
+        <span><i class="fa-solid fa-compass"></i> <strong>Steering &amp; Piloting</strong></span>
+        <span class="blizzard-badge">Lane {{activeLaneNumber}} / 5</span>
+      </div>
+
+      <div class="blizzard-pilot-summary">
+        <span>DC <strong>{{pilot.effectiveDC}}</strong> (Base {{pilot.baseDC}})</span>
+        <span>Bonus <strong>+{{pilot.totalBonus}}</strong> (Reindeer +{{pilot.reindeerBonus}}{{#if pilot.miloBonus}}, Milo +2{{/if}})</span>
+      </div>
+
+      <div class="blizzard-pilot-mods">
+        <label class="blizzard-check-inline">
+          <input type="checkbox" data-role="miloCounterweight" {{#if encounter.miloCounterweight}}checked{{/if}} />
+          Milo Counterweight (+2)
+        </label>
+        <label class="blizzard-select-inline">
+          Crosswind:
+          <select data-role="crosswindPenalty">
+            <option value="0" {{#if (eq encounter.crosswindPenalty 0)}}selected{{/if}}>Calm (+0)</option>
+            <option value="2" {{#if (eq encounter.crosswindPenalty 2)}}selected{{/if}}>Gust (+2 DC)</option>
+            <option value="4" {{#if (eq encounter.crosswindPenalty 4)}}selected{{/if}}>Gale (+4 DC)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="blizzard-steer-row">
+        <button type="button" class="blizzard-btn blizzard-btn--steer" data-action="shiftLane" data-delta="-2" title="Shift 2 Lanes Left">◀◀ L2</button>
+        <button type="button" class="blizzard-btn blizzard-btn--steer" data-action="shiftLane" data-delta="-1" title="Shift 1 Lane Left">◀ L1</button>
+        <button type="button" class="blizzard-btn blizzard-btn--accent" data-action="postPilotCheck" title="Post enriched dnd5e Pilot Check card to Chat">
+          <i class="fa-solid fa-dice-d20"></i> Pilot
+        </button>
+        <button type="button" class="blizzard-btn blizzard-btn--steer" data-action="shiftLane" data-delta="1" title="Shift 1 Lane Right">R1 ▶</button>
+        <button type="button" class="blizzard-btn blizzard-btn--steer" data-action="shiftLane" data-delta="2" title="Shift 2 Lanes Right">R2 ▶▶</button>
+      </div>
+    </div>
+
+    <!-- 4. PATCH STEPPER, TRUESIGHT, & SPAWNER -->
+    <div class="blizzard-panel">
+      <div class="blizzard-btn-row">
+        <button type="button" class="blizzard-btn blizzard-btn--step" data-action="advancePatch">
+          <i class="fa-solid fa-arrow-up"></i> Advance Next Patch
+        </button>
+      </div>
+      <div class="blizzard-btn-row">
+        <button type="button" class="blizzard-btn blizzard-btn--truesight" data-action="viggoTruesight">
+          <i class="fa-solid fa-eye"></i> Viggo Truesight: Reveal Horizon &amp; Mirages
+        </button>
+      </div>
+      <div class="blizzard-btn-row">
+        <button type="button" class="blizzard-btn blizzard-btn--sm" data-action="openSpawnDialog">
+          <i class="fa-solid fa-icicles"></i> Spawn Hazard / Boss
+        </button>
+        <button type="button" class="blizzard-btn blizzard-btn--sm" data-action="toggleLaneDividers">
+          <i class="fa-solid fa-grip-lines-vertical"></i> Lanes: {{#if encounter.showLaneDividers}}On{{else}}Off{{/if}}
+        </button>
+        <button type="button" class="blizzard-btn blizzard-btn--sm" data-action="toggleWhiteoutMask">
+          <i class="fa-solid fa-cloud-snow"></i> Fog: {{#if encounter.showWhiteoutMask}}On{{else}}Off{{/if}}
+        </button>
+      </div>
+    </div>
+
+    <!-- 5. REINDEER HITCH & 1/ROUND MANEUVERS -->
+    <div class="blizzard-panel">
+      <div class="blizzard-panel__header">
+        <span><i class="fa-solid fa-sparkles"></i> <strong>Reindeer Harness &amp; 1/Round Maneuvers</strong></span>
+        <button type="button" class="blizzard-link-btn" data-action="resetManeuvers" title="Reset 1/round maneuver toggles">Reset</button>
+      </div>
+
+      <div class="blizzard-reindeer-grid">
+        <!-- Dasher -->
+        {{#unless encounter.rescued.dasher}}
+          <button type="button" class="blizzard-btn blizzard-btn--hitch" data-action="hitchReindeer" data-stag="dasher">
+            ✨ Hitch Dasher
+          </button>
+        {{else}}
+          <button type="button"
+                  class="blizzard-btn blizzard-btn--maneuver {{#if encounter.maneuversUsedThisRound.afterburner}}is-used{{/if}}"
+                  data-action="triggerManeuver" data-maneuver="afterburner">
+            ⚡ Afterburner Surge
+          </button>
+        {{/unless}}
+
+        <!-- Dancer -->
+        {{#unless encounter.rescued.dancer}}
+          <button type="button" class="blizzard-btn blizzard-btn--hitch" data-action="hitchReindeer" data-stag="dancer">
+            ✨ Hitch Dancer
+          </button>
+        {{else}}
+          <button type="button"
+                  class="blizzard-btn blizzard-btn--maneuver {{#if encounter.maneuversUsedThisRound.barrelRoll}}is-used{{/if}}"
+                  data-action="triggerManeuver" data-maneuver="barrelRoll">
+            🌀 Barrel Roll
+          </button>
+        {{/unless}}
+
+        <!-- Rudolph -->
+        {{#unless encounter.rescued.rudolph}}
+          <button type="button" class="blizzard-btn blizzard-btn--hitch blizzard-btn--rudolph" data-action="hitchReindeer" data-stag="rudolph">
+            ✨ Hitch Rudolph
+          </button>
+        {{else}}
+          <button type="button"
+                  class="blizzard-btn blizzard-btn--maneuver blizzard-btn--rudolph {{#if encounter.maneuversUsedThisRound.crimsonBeacon}}is-used{{/if}}"
+                  data-action="triggerManeuver" data-maneuver="crimsonBeacon">
+            🔴 Crimson Beacon
+          </button>
+        {{/unless}}
+      </div>
+    </div>
+
+    <!-- 6. SEATING & OUTRIDER WINCH -->
+    <div class="blizzard-panel blizzard-panel--compact">
+      <div class="blizzard-btn-row">
+        <button type="button" class="blizzard-btn blizzard-btn--sm" data-action="autoSeatParty">
+          <i class="fa-solid fa-users"></i> Auto-Seat Party
+        </button>
+        <select class="blizzard-outrider-select" data-role="outriderPlacement" title="Default placement for Milo & Noatak">
+          <option value="sideRunners" {{#if (eq encounter.outriderPlacement "sideRunners")}}selected{{/if}}>Outriders: Side-Runners</option>
+          <option value="flankReindeer" {{#if (eq encounter.outriderPlacement "flankReindeer")}}selected{{/if}}>Outriders: Flank Reindeer</option>
+        </select>
+      </div>
+      <div class="blizzard-btn-row">
+        <button type="button" class="blizzard-btn blizzard-btn--winch blizzard-btn--sm" data-action="winchOutriders">
+          <i class="fa-solid fa-anchor"></i> Winch Outriders Aboard
+          {{#if dismountedCount}}<span class="blizzard-pill">{{dismountedCount}}</span>{{/if}}
+        </button>
+        <button type="button" class="blizzard-btn blizzard-btn--sm" data-action="provisionActors" title="Create missing dnd5e v6.1.2 obstacle, mirage, monster, and boss Actors">
+          <i class="fa-solid fa-box-open"></i> Actors
+        </button>
+      </div>
+    </div>
+  {{/unless}}
+</section>
