@@ -415,36 +415,75 @@ export class BlizzardConveyorLayer {
 
     g.clear();
 
-    // Golden harness trace lines connecting sleigh yoke (row 19) up through active reindeer rows
+    // Leather-backed golden twin side-traces aligned to each reindeer's shoulder D-rings (cx ± 19, row + 0.36)
     const leftX = (baseCol + 1.5) * GRID_SIZE;
     const rightX = (baseCol + 3.5) * GRID_SIZE;
     const centerX = (baseCol + 2.5) * GRID_SIZE;
+    const traceOffset = 0.19 * GRID_SIZE;
     const yokeY = 19.12 * GRID_SIZE;
-    const frontLeftRow = encounter.rescued.dasher ? 15.5 : 16.5;
-    const frontRightRow = encounter.rescued.dancer ? 15.5 : 16.5;
+    const frontLeftCollarY = (encounter.rescued.dasher ? 15.36 : 16.36) * GRID_SIZE;
+    const frontRightCollarY = (encounter.rescued.dancer ? 15.36 : 16.36) * GRID_SIZE;
 
-    g.lineStyle(3, 0xf2c65e, 0.72);
-    g.moveTo(leftX, yokeY);
-    g.lineTo(leftX, frontLeftRow * GRID_SIZE);
-    g.moveTo(rightX, yokeY);
-    g.lineTo(rightX, frontRightRow * GRID_SIZE);
+    const strokeTrace = (segments, leatherWidth = 5, goldWidth = 2.5, goldColor = 0xf2c65e, goldAlpha = 0.9) => {
+      g.lineStyle(leatherWidth, 0x3b2416, 0.72);
+      for (const [x0, y0, x1, y1] of segments) {
+        g.moveTo(x0, y0);
+        g.lineTo(x1, y1);
+      }
+      g.lineStyle(goldWidth, goldColor, goldAlpha);
+      for (const [x0, y0, x1, y1] of segments) {
+        g.moveTo(x0, y0);
+        g.lineTo(x1, y1);
+      }
+    };
 
-    // Cross-yoke stabilizer bars between base pairs
-    g.lineStyle(2, 0xe2b14a, 0.45);
-    for (const row of [18.5, 17.5, 16.5]) {
-      g.moveTo(leftX, row * GRID_SIZE);
-      g.lineTo(rightX, row * GRID_SIZE);
+    // Twin side-traces flanking left & right reindeer columns (no lines drawn across saddles or heads)
+    const sideSegments = [
+      [leftX - traceOffset, yokeY, leftX - traceOffset, frontLeftCollarY],
+      [leftX + traceOffset, yokeY, leftX + traceOffset, frontLeftCollarY],
+      [rightX - traceOffset, yokeY, rightX - traceOffset, frontRightCollarY],
+      [rightX + traceOffset, yokeY, rightX + traceOffset, frontRightCollarY]
+    ];
+    strokeTrace(sideSegments, 5, 2.5, 0xf2c65e, 0.92);
+
+    // Central draft trace & cross-yoke spreader bars strictly across the open center gap
+    const centerTopY = (encounter.rescued.dasher || encounter.rescued.dancer ? 15.36 : 16.36) * GRID_SIZE;
+    const centerSegments = [[centerX, yokeY, centerX, centerTopY]];
+    for (const row of [18, 17, 16]) {
+      const sy = (row + 0.36) * GRID_SIZE;
+      centerSegments.push([leftX + traceOffset, sy, rightX - traceOffset, sy]);
     }
+    if (encounter.rescued.dasher) {
+      centerSegments.push([leftX + traceOffset, 15.36 * GRID_SIZE, centerX, 15.36 * GRID_SIZE]);
+    }
+    if (encounter.rescued.dancer) {
+      centerSegments.push([centerX, 15.36 * GRID_SIZE, rightX - traceOffset, 15.36 * GRID_SIZE]);
+    }
+    strokeTrace(centerSegments, 4, 2, 0xe2b14a, 0.72);
 
-    // Converging crimson-gold lead traces up to Rudolph (row 14, relCol 2)
+    // Converging lead traces from front inner collar D-rings to Rudolph's collar D-rings (row 14, relCol 2)
     if (encounter.rescued.rudolph) {
-      const rudolphY = 14.5 * GRID_SIZE;
-      g.lineStyle(3, 0xffd26e, 0.85);
-      g.moveTo(leftX, frontLeftRow * GRID_SIZE);
-      g.lineTo(centerX, rudolphY);
-      g.moveTo(rightX, frontRightRow * GRID_SIZE);
-      g.lineTo(centerX, rudolphY);
+      const rudolphCollarY = 14.36 * GRID_SIZE;
+      const leadSegments = [
+        [leftX + traceOffset, frontLeftCollarY, centerX - traceOffset, rudolphCollarY],
+        [rightX - traceOffset, frontRightCollarY, centerX + traceOffset, rudolphCollarY]
+      ];
+      strokeTrace(leadSegments, 5, 2.8, 0xffd26e, 0.95);
     }
+
+    // Driver's reins from Emmet's Port Front seat box to port bridle anchor and sweeping across to starboard bridle anchor
+    const reinSegments = [
+      [leftX - 10, 19.34 * GRID_SIZE, leftX, 19.15 * GRID_SIZE],
+      [leftX + 12, 19.34 * GRID_SIZE, leftX, 19.15 * GRID_SIZE]
+    ];
+    strokeTrace(reinSegments, 4, 1.8, 0xffdf8c, 0.88);
+    // Gentle curved sweep across the dash connecting the port & starboard bridle anchors
+    g.lineStyle(4, 0x3b2416, 0.7);
+    g.moveTo(leftX, 19.15 * GRID_SIZE);
+    g.quadraticCurveTo(centerX, 19.29 * GRID_SIZE, rightX, 19.15 * GRID_SIZE);
+    g.lineStyle(1.8, 0xffdf8c, 0.88);
+    g.moveTo(leftX, 19.15 * GRID_SIZE);
+    g.quadraticCurveTo(centerX, 19.29 * GRID_SIZE, rightX, 19.15 * GRID_SIZE);
 
     // Safety-tether lines from Milgi's winch post to every Dismounted PC token
     for (const d of dismounted) {
@@ -548,7 +587,7 @@ export class BlizzardConveyorLayer {
     const hasRudolph = Boolean(encounter.rescued?.rudolph);
     const baseCol = laneToCol(encounter.laneIndex);
     const rudolphX = (baseCol + 2.5) * GRID_SIZE;
-    const rudolphY = 14.35 * GRID_SIZE;
+    const rudolphY = 14.12 * GRID_SIZE;
 
     if (!hasRudolph) {
       // Without Rudolph, blinding whiteout engulfs Bands 1 & 2 completely

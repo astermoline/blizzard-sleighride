@@ -639,12 +639,15 @@ def build_sleigh_art() -> Image.Image:
         )
         d.line([(rx * S, 14 * S), (rx * S, 286 * S)], fill=(242, 250, 255, 220), width=4)
 
-    # Front golden harness yoke bar & twin bridle anchors (aligned to relCol 1 & 3)
+    # Front golden harness yoke bar, twin bridle anchors & 4 trace buckles (aligned to relCol 1 & 3)
     d.rounded_rectangle([120 * S, 6 * S, 380 * S, 24 * S], radius=8 * S,
                         fill=(214, 168, 66, 255), outline=(102, 72, 20, 255), width=4)
     for hx in (150, 350):
         d.ellipse([(hx - 12) * S, 4 * S, (hx + 12) * S, 28 * S],
                   fill=(255, 226, 130, 255), outline=(112, 76, 18, 255), width=4)
+    for bx in (131, 169, 331, 369):
+        d.ellipse([(bx - 5) * S, 8 * S, (bx + 5) * S, 18 * S],
+                  fill=(255, 232, 146, 255), outline=(92, 60, 16, 255), width=3)
 
     # Main 3x3 Armored Crimson & Gold Sleigh Hull (x=104..396, y=14..292)
     hull_pts = [
@@ -759,52 +762,65 @@ def build_reindeer_tile(variant: str) -> Image.Image:
     if p["aura"]:
         d.ellipse([8 * S, 8 * S, 92 * S, 92 * S], fill=p["aura"])
 
-    # Golden trace lines running vertically through tile to visually connect harness rows
-    for tx in (32, 68):
-        d.line([(tx * S, 0), (tx * S, size)], fill=(232, 188, 76, 215), width=4)
-
-    # Antlers (wide top-down crown facing north)
+    # Antlers (wide top-down crown facing north, nudged forward clear of rider square)
     for sign in (-1, 1):
-        ax0, ay0 = 50 + sign * 8, 28
-        ax1, ay1 = 50 + sign * 28, 16
-        ax2, ay2 = 50 + sign * 38, 24
+        ax0, ay0 = 50 + sign * 8, 23
+        ax1, ay1 = 50 + sign * 28, 12
+        ax2, ay2 = 50 + sign * 38, 19
         d.line([(ax0 * S, ay0 * S), (ax1 * S, ay1 * S), (ax2 * S, ay2 * S)], fill=p["antler"], width=6)
-        d.line([(ax1 * S, ay1 * S), ((50 + sign * 22) * S, 8 * S)], fill=p["antler"], width=4)
-        d.line([(ax1 * S, ay1 * S), ((50 + sign * 36) * S, 12 * S)], fill=p["antler"], width=4)
+        d.line([(ax1 * S, ay1 * S), ((50 + sign * 22) * S, 5 * S)], fill=p["antler"], width=4)
+        d.line([(ax1 * S, ay1 * S), ((50 + sign * 36) * S, 9 * S)], fill=p["antler"], width=4)
 
-    # Reindeer torso (top-down oval)
-    d.ellipse([30 * S, 28 * S, 70 * S, 88 * S], fill=p["body"], outline=(42, 28, 20, 255), width=4)
-    d.ellipse([38 * S, 36 * S, 62 * S, 80 * S], fill=p["highlight"])
+    # Reindeer torso (top-down oval centered inside the 100x100 square)
+    d.ellipse([30 * S, 24 * S, 70 * S, 86 * S], fill=p["body"], outline=(42, 28, 20, 255), width=4)
+    d.ellipse([38 * S, 32 * S, 62 * S, 78 * S], fill=p["highlight"])
 
     # Tail tuft
-    d.ellipse([44 * S, 83 * S, 56 * S, 95 * S], fill=(244, 240, 232, 255), outline=(72, 56, 44, 255), width=2)
+    d.ellipse([44 * S, 81 * S, 56 * S, 93 * S], fill=(244, 240, 232, 255), outline=(72, 56, 44, 255), width=2)
 
-    # Harness collar & cross-straps
-    d.arc([28 * S, 26 * S, 72 * S, 52 * S], start=10, end=170, fill=p["harness"], width=7)
-    d.line([(32 * S, 42 * S), (68 * S, 70 * S)], fill=p["harness"], width=4)
-    d.line([(68 * S, 42 * S), (32 * S, 70 * S)], fill=p["harness"], width=4)
+    # Golden shoulder harness collar & cross-straps + D-rings at (31, 36) and (69, 36)
+    d.arc([28 * S, 22 * S, 72 * S, 46 * S], start=10, end=170, fill=p["harness"], width=7)
+    d.line([(32 * S, 36 * S), (68 * S, 68 * S)], fill=p["harness"], width=4)
+    d.line([(68 * S, 36 * S), (32 * S, 68 * S)], fill=p["harness"], width=4)
+    for rx in (31, 69):
+        d.ellipse([(rx - 5) * S, (36 - 5) * S, (rx + 5) * S, (36 + 5) * S],
+                  fill=(255, 228, 134, 255), outline=(88, 60, 18, 255), width=3)
 
-    # Optional rider saddle & stirrup straps (flank mounts & Lookout Viggo)
+    # Optional sculpted riding saddle centered at (50, 52) inside the 100x100 grid square
     if p["saddle"]:
-        d.rounded_rectangle([34 * S, 46 * S, 66 * S, 74 * S], radius=8 * S,
+        # Saddle blanket / pad
+        d.rounded_rectangle([28 * S, 34 * S, 72 * S, 70 * S], radius=10 * S,
                             fill=p["saddle"], outline=(245, 212, 118, 255), width=4)
-        # Stirrup rings peeking out
-        for sx in (26, 74):
-            d.ellipse([(sx - 4) * S, 56 * S, (sx + 4) * S, 64 * S], outline=(245, 212, 118, 255), width=3)
+        # Front pommel & rear cantle bolsters
+        d.rounded_rectangle([33 * S, 34 * S, 67 * S, 40 * S], radius=3 * S,
+                            fill=(88, 24, 30, 255), outline=(245, 212, 118, 255), width=3)
+        d.rounded_rectangle([33 * S, 64 * S, 67 * S, 70 * S], radius=3 * S,
+                            fill=(88, 24, 30, 255), outline=(245, 212, 118, 255), width=3)
+        # Stirrup straps & golden stirrup loops
+        for sx in (22, 78):
+            d.line([((30 if sx < 50 else 70) * S, 52 * S), (sx * S, 52 * S)],
+                   fill=(116, 74, 32, 255), width=4)
+            d.ellipse([(sx - 4) * S, 48 * S, (sx + 4) * S, 56 * S],
+                      fill=(52, 34, 22, 180), outline=(245, 212, 118, 255), width=3)
+        # Centered circular rider seat ring matching sleigh seat rings
+        d.ellipse([(50 - 16) * S, (52 - 16) * S, (50 + 16) * S, (52 + 16) * S],
+                  fill=(44, 24, 22, 175), outline=(245, 212, 118, 255), width=4)
+        d.ellipse([(50 - 12) * S, (52 - 12) * S, (50 + 12) * S, (52 + 12) * S],
+                  outline=(255, 244, 210, 160), width=2)
 
     # Head & snout facing up (north)
-    d.ellipse([40 * S, 12 * S, 60 * S, 38 * S], fill=p["body"], outline=(42, 28, 20, 255), width=4)
+    d.ellipse([40 * S, 9 * S, 60 * S, 34 * S], fill=p["body"], outline=(42, 28, 20, 255), width=4)
     # Ears
-    d.polygon([(40 * S, 24 * S), (30 * S, 20 * S), (38 * S, 30 * S)], fill=p["body"], outline=(42, 28, 20, 255))
-    d.polygon([(60 * S, 24 * S), (70 * S, 20 * S), (62 * S, 30 * S)], fill=p["body"], outline=(42, 28, 20, 255))
+    d.polygon([(40 * S, 20 * S), (30 * S, 16 * S), (38 * S, 26 * S)], fill=p["body"], outline=(42, 28, 20, 255))
+    d.polygon([(60 * S, 20 * S), (70 * S, 16 * S), (62 * S, 26 * S)], fill=p["body"], outline=(42, 28, 20, 255))
 
     # Nose (and Rudolph's crimson beacon glow!)
     if variant == "rudolph":
-        d.ellipse([30 * S, -4 * S, 70 * S, 32 * S], fill=(255, 38, 56, 130))
-        d.ellipse([42 * S, 6 * S, 58 * S, 20 * S], fill=(255, 86, 98, 240))
-        d.ellipse([46 * S, 9 * S, 54 * S, 17 * S], fill=(255, 232, 232, 255))
+        d.ellipse([30 * S, -4 * S, 70 * S, 28 * S], fill=(255, 38, 56, 130))
+        d.ellipse([42 * S, 4 * S, 58 * S, 18 * S], fill=(255, 86, 98, 240))
+        d.ellipse([46 * S, 7 * S, 54 * S, 15 * S], fill=(255, 232, 232, 255))
     else:
-        d.ellipse([46 * S, 11 * S, 54 * S, 17 * S], fill=p["nose"])
+        d.ellipse([46 * S, 8 * S, 54 * S, 14 * S], fill=p["nose"])
 
     return img.resize((100, 100), Image.Resampling.LANCZOS)
 

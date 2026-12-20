@@ -9,13 +9,24 @@ import {
 } from "./constants.js";
 
 /**
+ * Read a scene's canvas sceneRect origin offset (0,0 when padding is 0).
+ */
+export function getSceneRectOffset(scene) {
+  const rect = scene?.dimensions?.sceneRect;
+  return {
+    offsetX: rect?.x ?? 0,
+    offsetY: rect?.y ?? 0
+  };
+}
+
+/**
  * Convert token pixel coordinates into its center grid square (col, row).
  */
-export function tokenToGridCell(tokenDoc, gridSize = GRID_SIZE) {
+export function tokenToGridCell(tokenDoc, gridSize = GRID_SIZE, { offsetX = 0, offsetY = 0 } = {}) {
   const wPx = (tokenDoc.width ?? 1) * gridSize;
   const hPx = (tokenDoc.height ?? 1) * gridSize;
-  const cx = (tokenDoc.x ?? 0) + wPx / 2;
-  const cy = (tokenDoc.y ?? 0) + hPx / 2;
+  const cx = (tokenDoc.x ?? 0) - offsetX + wPx / 2;
+  const cy = (tokenDoc.y ?? 0) - offsetY + hPx / 2;
   return {
     col: Math.floor(cx / gridSize),
     row: Math.floor(cy / gridSize)
@@ -59,8 +70,8 @@ export function isCellInAttachedFootprint(col, row, laneIndex) {
 /**
  * Determine if a token document is currently inside the Attached Passenger Footprint.
  */
-export function isTokenAttachedToSleigh(tokenDoc, laneIndex, gridSize = GRID_SIZE) {
-  const { col, row } = tokenToGridCell(tokenDoc, gridSize);
+export function isTokenAttachedToSleigh(tokenDoc, laneIndex, gridSize = GRID_SIZE, offset = {}) {
+  const { col, row } = tokenToGridCell(tokenDoc, gridSize, offset);
   return isCellInAttachedFootprint(col, row, laneIndex);
 }
 
@@ -81,55 +92,81 @@ export function isCellOnSideRunner(col, row, laneIndex) {
 /**
  * Compute target grid coordinates for a named seat given current lane, rescued reindeer,
  * and outrider placement mode ("sideRunners" | "flankReindeer").
+ * Returned (x, y) is the top-left corner of the 1x1 grid square (Foundry v14 TokenData stays top-left anchored).
  */
-export function getSeatGridPosition(seatId, laneIndex, rescued = {}, outriderPlacement = "sideRunners") {
+export function getSeatGridPosition(
+  seatId,
+  laneIndex,
+  rescued = {},
+  outriderPlacement = "sideRunners",
+  { offsetX = 0, offsetY = 0 } = {}
+) {
   const seat = SEAT_DEFINITIONS.find((s) => s.id === seatId);
   if (!seat) return null;
   const baseCol = laneToCol(laneIndex);
 
   if (seat.isOutrider && outriderPlacement === "flankReindeer") {
+    const col = baseCol + seat.flankRelCol;
+    const row = seat.flankRow;
     return {
-      col: baseCol + seat.flankRelCol,
-      row: seat.flankRow,
-      x: (baseCol + seat.flankRelCol) * GRID_SIZE,
-      y: seat.flankRow * GRID_SIZE
+      col,
+      row,
+      x: offsetX + col * GRID_SIZE,
+      y: offsetY + row * GRID_SIZE
     };
   }
 
   // Lookout Mount (Viggo) shifts forward from row 16 -> row 15 when Dasher hitches
+  const col = baseCol + seat.relCol;
   const row = seat.id === "lookout" && rescued.dasher ? seat.extendedRow : seat.row;
   return {
-    col: baseCol + seat.relCol,
+    col,
     row,
-    x: (baseCol + seat.relCol) * GRID_SIZE,
-    y: row * GRID_SIZE
+    x: offsetX + col * GRID_SIZE,
+    y: offsetY + row * GRID_SIZE
   };
 }
 
 /**
  * Compute pixel coordinates for the Sleigh Tile and all currently active Reindeer Harness Tiles.
+ * Foundry VTT v14 uses center-anchored TileDocuments (`anchorX: 0.5, anchorY: 0.5`), so `(x, y)`
+ * stores each tile's center point alongside its grid-aligned `topLeftX` / `topLeftY`.
  */
-export function computeVehicleTileLayout(laneIndex, rescued = {}) {
+export function computeVehicleTileLayout(laneIndex, rescued = {}, { offsetX = 0, offsetY = 0 } = {}) {
   const baseCol = laneToCol(laneIndex);
+  const sleighWidth = SLEIGH_GEOMETRY.TILE_WIDTH_COLS * GRID_SIZE;
+  const sleighHeight = SLEIGH_GEOMETRY.TILE_HEIGHT_ROWS * GRID_SIZE;
+  const sleighTopLeftX = offsetX + (baseCol + SLEIGH_GEOMETRY.TILE_REL_COL) * GRID_SIZE;
+  const sleighTopLeftY = offsetY + SLEIGH_GEOMETRY.TILE_ROW * GRID_SIZE;
   const sleigh = {
     slotId: "sleighBody",
-    x: (baseCol + SLEIGH_GEOMETRY.TILE_REL_COL) * GRID_SIZE,
-    y: SLEIGH_GEOMETRY.TILE_ROW * GRID_SIZE,
-    width: SLEIGH_GEOMETRY.TILE_WIDTH_COLS * GRID_SIZE,
-    height: SLEIGH_GEOMETRY.TILE_HEIGHT_ROWS * GRID_SIZE
+    topLeftX: sleighTopLeftX,
+    topLeftY: sleighTopLeftY,
+    x: sleighTopLeftX + sleighWidth / 2,
+    y: sleighTopLeftY + sleighHeight / 2,
+    width: sleighWidth,
+    height: sleighHeight,
+    anchorX: 0.5,
+    anchorY: 0.5
   };
 
   const reindeer = [];
   for (const slot of HARNESS_SLOTS) {
     if (slot.type === "rescued" && !rescued[slot.id]) continue;
+    const topLeftX = offsetX + (baseCol + slot.relCol) * GRID_SIZE;
+    const topLeftY = offsetY + slot.row * GRID_SIZE;
     reindeer.push({
       slotId: slot.id,
       name: slot.name,
       artKey: slot.artKey,
-      x: (baseCol + slot.relCol) * GRID_SIZE,
-      y: slot.row * GRID_SIZE,
+      topLeftX,
+      topLeftY,
+      x: topLeftX + GRID_SIZE / 2,
+      y: topLeftY + GRID_SIZE / 2,
       width: GRID_SIZE,
-      height: GRID_SIZE
+      height: GRID_SIZE,
+      anchorX: 0.5,
+      anchorY: 0.5
     });
   }
 
@@ -145,7 +182,8 @@ export function computeLaneShiftBatch({
   deltaLanes,
   vehicleTiles,
   passengerTokens,
-  gridSize = GRID_SIZE
+  gridSize = GRID_SIZE,
+  offset = {}
 }) {
   const targetLane = Math.max(0, Math.min(NUM_LANES - 1, currentLane + deltaLanes));
   if (targetLane === currentLane) return null;
@@ -160,7 +198,7 @@ export function computeLaneShiftBatch({
   const stayedDismounted = [];
 
   for (const tok of passengerTokens) {
-    if (isTokenAttachedToSleigh(tok, currentLane, gridSize)) {
+    if (isTokenAttachedToSleigh(tok, currentLane, gridSize, offset)) {
       tokenUpdates.push({
         _id: tok.id ?? tok._id,
         x: tok.x + dx,

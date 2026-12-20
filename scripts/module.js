@@ -110,6 +110,9 @@ Hooks.once("ready", () => {
  */
 Hooks.on("canvasReady", async (canvasInstance) => {
   const scene = canvasInstance?.scene ?? canvas.scene;
+  if (game.user?.isGM && scene?.getFlag(MODULE_ID, "active")) {
+    await syncVehicleAndHarnessTiles(scene);
+  }
   await mountConveyorForScene(scene);
   if (game.user?.isGM && scene?.getFlag(MODULE_ID, "active")) {
     getDirectorHud().render({ force: true });

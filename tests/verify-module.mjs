@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url";
 
 import {
   DEFAULT_ART_PATHS,
+  GRID_SIZE,
   MODULE_ID,
   SCENE_HEIGHT,
+  SEAT_DEFINITIONS,
   STAGE_META,
   STAGES,
   defaultConveyorState,
@@ -222,7 +224,7 @@ test("sleigh geometry: Combined Passenger Footprint, Lookout shift, Outrider tog
   const batch = computeLaneShiftBatch({
     currentLane: 2,
     deltaLanes: 1,
-    vehicleTiles: [{ id: "t1", x: 1000 }],
+    vehicleTiles: [{ id: "t1", x: 1250 }],
     passengerTokens: [
       { id: "emmet", x: 1100, y: 1900, width: 1, height: 1 }, // attached (interior)
       { id: "milo", x: 1000, y: 2000, width: 1, height: 1 },  // attached (side-runner)
@@ -231,9 +233,80 @@ test("sleigh geometry: Combined Passenger Footprint, Lookout shift, Outrider tog
   });
   assert.equal(batch.targetLane, 3);
   assert.equal(batch.dx, 500);
-  assert.equal(batch.tileUpdates[0].x, 1500);
+  assert.equal(batch.tileUpdates[0].x, 1750);
   assert.equal(batch.tokenUpdates.length, 2);
   assert.deepEqual(batch.stayedDismounted, ["noatak"]);
+});
+
+test("Foundry v14 center-anchor tile alignment: sleigh behind reindeer, single-square saddles, & 8 aligned seats", () => {
+  const lane = 2; // Lane 3 (cols 10..14)
+  const fullRescued = { dasher: true, dancer: true, rudolph: true };
+  const layout = computeVehicleTileLayout(lane, fullRescued);
+
+  const renderedBounds = (tile) => {
+    const left = tile.x - tile.anchorX * tile.width;
+    const top = tile.y - tile.anchorY * tile.height;
+    return { left, top, right: left + tile.width, bottom: top + tile.height };
+  };
+
+  assert.equal(layout.sleigh.anchorX, 0.5);
+  assert.equal(layout.sleigh.anchorY, 0.5);
+  const sb = renderedBounds(layout.sleigh);
+  assert.deepEqual(sb, { left: 1000, top: 1900, right: 1500, bottom: 2200 });
+
+  const deerBoundsBySlot = new Map();
+  for (const r of layout.reindeer) {
+    assert.equal(r.anchorX, 0.5);
+    assert.equal(r.anchorY, 0.5);
+    assert.equal(r.width, GRID_SIZE);
+    assert.equal(r.height, GRID_SIZE);
+    const b = renderedBounds(r);
+    assert.equal(b.left % GRID_SIZE, 0, `${r.slotId} left must snap to grid`);
+    assert.equal(b.top % GRID_SIZE, 0, `${r.slotId} top must snap to grid`);
+    assert.ok(b.bottom <= sb.top, `${r.slotId} must sit strictly ahead of sleigh (no overlap)`);
+    assert.ok(b.left >= sb.left && b.right <= sb.right, `${r.slotId} must stay within Lane 3`);
+    deerBoundsBySlot.set(r.slotId, b);
+  }
+
+  // Also check sceneRect offset support (e.g. non-zero padding)
+  const padded = computeVehicleTileLayout(lane, {}, { offsetX: 200, offsetY: 300 });
+  const psb = renderedBounds(padded.sleigh);
+  assert.deepEqual(psb, { left: 1200, top: 2200, right: 1700, bottom: 2500 });
+
+  // All 8 party seats align cleanly to single 100x100 grid cells in both outrider modes
+  const expectedSleighSeats = {
+    driver: { x: 1100, y: 1900 },
+    shotgun: { x: 1300, y: 1900 },
+    portMid: { x: 1100, y: 2000 },
+    starboardMid: { x: 1300, y: 2000 },
+    rearHearth: { x: 1200, y: 2100 },
+    portOutrider: { x: 1000, y: 2000 },
+    starboardOutrider: { x: 1400, y: 2000 }
+  };
+
+  for (const mode of ["sideRunners", "flankReindeer"]) {
+    for (const seat of SEAT_DEFINITIONS) {
+      const pos = getSeatGridPosition(seat.id, lane, mode === "flankReindeer" ? {} : fullRescued, mode);
+      assert.equal(pos.x % GRID_SIZE, 0, `${seat.id} (${mode}) x must snap to grid`);
+      assert.equal(pos.y % GRID_SIZE, 0, `${seat.id} (${mode}) y must snap to grid`);
+
+      if (mode === "sideRunners" && expectedSleighSeats[seat.id]) {
+        assert.deepEqual({ x: pos.x, y: pos.y }, expectedSleighSeats[seat.id]);
+      }
+      if (seat.id === "lookout") {
+        const mount = mode === "flankReindeer" ? deerBoundsBySlot.get("base_r16_l") : deerBoundsBySlot.get("dasher");
+        assert.deepEqual({ x: pos.x, y: pos.y }, { x: mount.left, y: mount.top });
+      }
+      if (mode === "flankReindeer" && seat.id === "portOutrider") {
+        const flank = deerBoundsBySlot.get("base_r17_l");
+        assert.deepEqual({ x: pos.x, y: pos.y }, { x: flank.left, y: flank.top });
+      }
+      if (mode === "flankReindeer" && seat.id === "starboardOutrider") {
+        const flank = deerBoundsBySlot.get("base_r17_r");
+        assert.deepEqual({ x: pos.x, y: pos.y }, { x: flank.left, y: flank.top });
+      }
+    }
+  }
 });
 
 test("stage progression gates, reindeer bonuses, pilot check DC, & multi-lane hazard footprints", () => {

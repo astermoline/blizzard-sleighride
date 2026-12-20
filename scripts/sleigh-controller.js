@@ -14,6 +14,7 @@ import { getArtPath } from "./settings.js";
 import {
   computeLaneShiftBatch,
   computeVehicleTileLayout,
+  getSceneRectOffset,
   getSeatGridPosition,
   isCellOnSideRunner,
   isTokenAttachedToSleigh,
@@ -136,7 +137,8 @@ export async function activateCurrentSceneAsSleighride(scene = canvas.scene) {
 export async function syncVehicleAndHarnessTiles(scene) {
   if (!scene) return;
   const encounter = getEncounterState(scene);
-  const layout = computeVehicleTileLayout(encounter.laneIndex, encounter.rescued);
+  const offset = getSceneRectOffset(scene);
+  const layout = computeVehicleTileLayout(encounter.laneIndex, encounter.rescued, offset);
 
   const existingBySlot = new Map();
   for (const tile of scene.tiles) {
@@ -152,6 +154,8 @@ export async function syncVehicleAndHarnessTiles(scene) {
       y: layout.sleigh.y,
       width: layout.sleigh.width,
       height: layout.sleigh.height,
+      anchorX: layout.sleigh.anchorX,
+      anchorY: layout.sleigh.anchorY,
       sort: 15
     },
     ...layout.reindeer.map((r, idx) => ({
@@ -161,6 +165,8 @@ export async function syncVehicleAndHarnessTiles(scene) {
       y: r.y,
       width: r.width,
       height: r.height,
+      anchorX: r.anchorX,
+      anchorY: r.anchorY,
       sort: 20 + idx
     }))
   ];
@@ -180,6 +186,8 @@ export async function syncVehicleAndHarnessTiles(scene) {
         y: spec.y,
         width: spec.width,
         height: spec.height,
+        anchorX: spec.anchorX,
+        anchorY: spec.anchorY,
         elevation: 0,
         sort: spec.sort,
         locked: true,
@@ -198,6 +206,8 @@ export async function syncVehicleAndHarnessTiles(scene) {
         existing.y !== spec.y ||
         existing.width !== spec.width ||
         existing.height !== spec.height ||
+        existing.anchorX !== spec.anchorX ||
+        existing.anchorY !== spec.anchorY ||
         existing.texture?.src !== src ||
         existing.locked !== true;
       if (needsUpdate) {
@@ -208,6 +218,8 @@ export async function syncVehicleAndHarnessTiles(scene) {
           y: spec.y,
           width: spec.width,
           height: spec.height,
+          anchorX: spec.anchorX,
+          anchorY: spec.anchorY,
           elevation: 0,
           sort: spec.sort,
           locked: true
@@ -252,6 +264,7 @@ export function getPartyRideableTokens(scene) {
 export async function shiftSleighLane(scene, deltaLanes) {
   if (!scene) return null;
   const encounter = getEncounterState(scene);
+  const offset = getSceneRectOffset(scene);
   const vehicleTiles = scene.tiles.filter((t) => t.getFlag(MODULE_ID, "isVehicleTile") === true);
   const rideableTokens = getPartyRideableTokens(scene);
 
@@ -260,7 +273,8 @@ export async function shiftSleighLane(scene, deltaLanes) {
     deltaLanes,
     vehicleTiles,
     passengerTokens: rideableTokens,
-    gridSize: scene.grid?.size ?? GRID_SIZE
+    gridSize: scene.grid?.size ?? GRID_SIZE,
+    offset
   });
 
   if (!batch) {
@@ -314,8 +328,9 @@ export async function handleTokenPositionChange(tokenDoc, changes) {
   if (!isPartyCandidate) return;
 
   const encounter = getEncounterState(scene);
+  const offset = getSceneRectOffset(scene);
   const gridSize = scene.grid?.size ?? GRID_SIZE;
-  const attached = isTokenAttachedToSleigh(tokenDoc, encounter.laneIndex, gridSize);
+  const attached = isTokenAttachedToSleigh(tokenDoc, encounter.laneIndex, gridSize, offset);
   const currentlyDismounted = tokenDoc.getFlag(MODULE_ID, "dismounted") === true;
 
   if (!attached && !currentlyDismounted) {
@@ -328,7 +343,7 @@ export async function handleTokenPositionChange(tokenDoc, changes) {
 
   // Auto-update Milo's side-runner counterweight status if Milo moved
   if (tokenDoc.name?.toLowerCase().includes("milo")) {
-    const { col, row } = tokenToGridCell(tokenDoc, gridSize);
+    const { col, row } = tokenToGridCell(tokenDoc, gridSize, offset);
     const onRunner = isCellOnSideRunner(col, row, encounter.laneIndex);
     if (encounter.miloCounterweight !== onRunner) {
       await scene.setFlag(MODULE_ID, "encounter", { ...encounter, miloCounterweight: onRunner });
@@ -343,6 +358,7 @@ export async function handleTokenPositionChange(tokenDoc, changes) {
 export async function winchOutridersAboard(scene) {
   if (!scene) return 0;
   const encounter = getEncounterState(scene);
+  const offset = getSceneRectOffset(scene);
   const dismounted = scene.tokens.filter((t) => t.getFlag(MODULE_ID, "dismounted") === true);
 
   if (!dismounted.length) {
@@ -362,7 +378,7 @@ export async function winchOutridersAboard(scene) {
       const matched = SEAT_DEFINITIONS.find((s) => s.matchTerms.some((term) => lower.includes(term)));
       seatId = matched?.id ?? fallbackSeats[fallbackIdx++ % fallbackSeats.length];
     }
-    const pos = getSeatGridPosition(seatId, encounter.laneIndex, encounter.rescued, encounter.outriderPlacement);
+    const pos = getSeatGridPosition(seatId, encounter.laneIndex, encounter.rescued, encounter.outriderPlacement, offset);
     if (!pos) continue;
     updates.push({
       _id: tok.id,
@@ -402,6 +418,7 @@ export async function winchOutridersAboard(scene) {
 export async function autoSeatPartyTokens(scene, outriderPlacementOverride = null) {
   if (!scene) return 0;
   const encounter = getEncounterState(scene);
+  const offset = getSceneRectOffset(scene);
   const placement = outriderPlacementOverride ?? encounter.outriderPlacement ?? "sideRunners";
 
   if (placement !== encounter.outriderPlacement) {
@@ -423,7 +440,7 @@ export async function autoSeatPartyTokens(scene, outriderPlacementOverride = nul
       return seat.matchTerms.some((term) => lower.includes(term));
     });
     if (match) {
-      const pos = getSeatGridPosition(seat.id, encounter.laneIndex, encounter.rescued, placement);
+      const pos = getSeatGridPosition(seat.id, encounter.laneIndex, encounter.rescued, placement, offset);
       claimedSeatIds.add(seat.id);
       matchedTokenIds.add(match.id);
       updates.push({
@@ -441,7 +458,7 @@ export async function autoSeatPartyTokens(scene, outriderPlacementOverride = nul
     if (matchedTokenIds.has(tok.id)) continue;
     const openSeat = SEAT_DEFINITIONS.find((s) => !claimedSeatIds.has(s.id));
     if (!openSeat) break;
-    const pos = getSeatGridPosition(openSeat.id, encounter.laneIndex, encounter.rescued, placement);
+    const pos = getSeatGridPosition(openSeat.id, encounter.laneIndex, encounter.rescued, placement, offset);
     claimedSeatIds.add(openSeat.id);
     matchedTokenIds.add(tok.id);
     updates.push({
@@ -467,7 +484,7 @@ export async function autoSeatPartyTokens(scene, outriderPlacementOverride = nul
       seat = SEAT_DEFINITIONS.find((s) => !claimedSeatIds.has(s.id));
     }
     if (!seat) break;
-    const pos = getSeatGridPosition(seat.id, encounter.laneIndex, encounter.rescued, placement);
+    const pos = getSeatGridPosition(seat.id, encounter.laneIndex, encounter.rescued, placement, offset);
     claimedSeatIds.add(seat.id);
     const proto = await actor.getTokenDocument({
       x: pos.x,
@@ -503,6 +520,7 @@ export async function autoSeatPartyTokens(scene, outriderPlacementOverride = nul
 export async function advanceLookoutRiderIfSeated(scene) {
   if (!scene) return;
   const encounter = getEncounterState(scene);
+  const offset = getSceneRectOffset(scene);
   const baseCol = laneToCol(encounter.laneIndex);
   const oldCol = baseCol + 1;
   const oldRow = 16;
@@ -510,11 +528,11 @@ export async function advanceLookoutRiderIfSeated(scene) {
 
   const updates = [];
   for (const tok of getPartyRideableTokens(scene)) {
-    const { col, row } = tokenToGridCell(tok, gridSize);
+    const { col, row } = tokenToGridCell(tok, gridSize, offset);
     if (col === oldCol && row === oldRow) {
       updates.push({
         _id: tok.id,
-        y: 15 * gridSize,
+        y: offset.offsetY + 15 * gridSize,
         [`flags.${MODULE_ID}.seatId`]: "lookout",
         [`flags.${MODULE_ID}.dismounted`]: false
       });

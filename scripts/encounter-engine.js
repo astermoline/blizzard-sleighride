@@ -17,16 +17,17 @@ import {
   getEncounterState,
   syncVehicleAndHarnessTiles
 } from "./sleigh-controller.js";
-import { getReindeerStatus, tokenToGridCell } from "./sleigh-geometry.js";
+import { getReindeerStatus, getSceneRectOffset, tokenToGridCell } from "./sleigh-geometry.js";
 
 const ACTOR_FOLDER_NAME = "Blizzard Sleighride";
 
 /**
  * Pure helper to determine which lanes (0..4) a token occupies.
  */
-export function getTokenOccupiedLanes(tokenDoc, gridSize = GRID_SIZE) {
-  const startCol = Math.floor((tokenDoc.x ?? 0) / gridSize);
-  const endCol = Math.floor(((tokenDoc.x ?? 0) + (tokenDoc.width ?? 1) * gridSize - 1) / gridSize);
+export function getTokenOccupiedLanes(tokenDoc, gridSize = GRID_SIZE, { offsetX = 0 } = {}) {
+  const localX = (tokenDoc.x ?? 0) - offsetX;
+  const startCol = Math.floor(localX / gridSize);
+  const endCol = Math.floor((localX + (tokenDoc.width ?? 1) * gridSize - 1) / gridSize);
   const lanes = new Set();
   for (let c = startCol; c <= endCol; c++) {
     if (c >= 0 && c < 25) lanes.add(colToLane(c));
@@ -510,11 +511,12 @@ export async function spawnEncounterEntity(scene, blueprintKey, laneIndex, row =
     spawnCol = baseCol + Math.floor((LANE_WIDTH_COLS - bp.tokenWidth) / 2);
   }
 
+  const offset = getSceneRectOffset(scene);
   const img = getArtPath(bp.artKey);
   const proto = await actor.getTokenDocument({
     name: bp.mirageType === "illusoryWall" ? "Glacial Ice Barrier" : bp.name,
-    x: spawnCol * GRID_SIZE,
-    y: row * GRID_SIZE,
+    x: offset.offsetX + spawnCol * GRID_SIZE,
+    y: offset.offsetY + row * GRID_SIZE,
     width: bp.tokenWidth,
     height: bp.tokenHeight,
     hidden: bp.mirageType === "cloakedSpire",
@@ -676,6 +678,7 @@ export async function advanceNextPatch(scene) {
   const encounter = getEncounterState(scene);
   const conveyor = getConveyorState(scene);
   const stageMeta = STAGE_META[conveyor.currentStage] ?? STAGE_META[STAGES.SECTION_1];
+  const offset = getSceneRectOffset(scene);
   const gridSize = scene.grid?.size ?? GRID_SIZE;
 
   const toDelete = [];
@@ -687,11 +690,11 @@ export async function advanceNextPatch(scene) {
     const role = tok.getFlag(MODULE_ID, "entityRole");
     if (!role) continue;
 
-    const { row } = tokenToGridCell(tok, gridSize);
+    const { row } = tokenToGridCell(tok, gridSize, offset);
 
     // Corrupted Reindeer Bosses weave laterally across lanes in Band 2 instead of scrolling off
     if (role === "boss") {
-      const currentLanes = getTokenOccupiedLanes(tok, gridSize);
+      const currentLanes = getTokenOccupiedLanes(tok, gridSize, offset);
       const curLane = currentLanes[0] ?? 2;
       const step = curLane === 0 ? 1 : curLane === NUM_LANES - 1 ? -1 : Math.random() < 0.5 ? -1 : 1;
       const nextLane = Math.max(0, Math.min(NUM_LANES - 1, curLane + step));
@@ -699,8 +702,8 @@ export async function advanceNextPatch(scene) {
       const targetRow = row < BANDS.APPROACH.minRow ? 8 : Math.min(11, Math.max(7, row));
       toUpdate.push({
         _id: tok.id,
-        x: targetCol * gridSize,
-        y: targetRow * gridSize
+        x: offset.offsetX + targetCol * gridSize,
+        y: offset.offsetY + targetRow * gridSize
       });
       continue;
     }
@@ -708,9 +711,9 @@ export async function advanceNextPatch(scene) {
     // Aerial Monsters advance from Band 1 -> Band 2 -> Band 3 (flanking sleigh) and stay until defeated
     if (role === "monster") {
       if (row <= BANDS.HORIZON.maxRow) {
-        toUpdate.push({ _id: tok.id, y: 8 * gridSize });
+        toUpdate.push({ _id: tok.id, y: offset.offsetY + 8 * gridSize });
       } else if (row <= BANDS.APPROACH.maxRow) {
-        toUpdate.push({ _id: tok.id, y: 15 * gridSize });
+        toUpdate.push({ _id: tok.id, y: offset.offsetY + 15 * gridSize });
       }
       continue;
     }
@@ -723,7 +726,7 @@ export async function advanceNextPatch(scene) {
 
     // Band 2 (Approach) -> Band 3 (Contact & Vehicle Zone)
     if (row >= BANDS.APPROACH.minRow) {
-      const occupiedLanes = getTokenOccupiedLanes(tok, gridSize);
+      const occupiedLanes = getTokenOccupiedLanes(tok, gridSize, offset);
       const hitsSleighLane = occupiedLanes.includes(encounter.laneIndex);
       const mirageType = tok.getFlag(MODULE_ID, "mirageType");
 
@@ -749,14 +752,14 @@ export async function advanceNextPatch(scene) {
 
       // Non-colliding obstacles & drifting floes glide down into Band 3
       const nextRow = role === "floe" ? 18 : 17;
-      toUpdate.push({ _id: tok.id, y: nextRow * gridSize });
+      toUpdate.push({ _id: tok.id, y: offset.offsetY + nextRow * gridSize });
       continue;
     }
 
     // Band 1 (Horizon) -> Band 2 (Approach / Artillery Zone)
     if (row <= BANDS.HORIZON.maxRow) {
       const nextRow = 7 + (row % 3);
-      toUpdate.push({ _id: tok.id, y: nextRow * gridSize });
+      toUpdate.push({ _id: tok.id, y: offset.offsetY + nextRow * gridSize });
     }
   }
 
@@ -825,6 +828,7 @@ export async function advanceNextPatch(scene) {
 export async function triggerViggoTruesight(scene) {
   if (!scene) return;
   const encounter = getEncounterState(scene);
+  const offset = getSceneRectOffset(scene);
   const gridSize = scene.grid?.size ?? GRID_SIZE;
 
   const updates = [];
@@ -832,7 +836,7 @@ export async function triggerViggoTruesight(scene) {
 
   for (const tok of scene.tokens) {
     const mirageType = tok.getFlag(MODULE_ID, "mirageType");
-    const lanes = getTokenOccupiedLanes(tok, gridSize).map((l) => `Lane ${l + 1}`).join("–");
+    const lanes = getTokenOccupiedLanes(tok, gridSize, offset).map((l) => `Lane ${l + 1}`).join("–");
 
     if (mirageType === "cloakedSpire") {
       updates.push({
@@ -1087,7 +1091,7 @@ export async function handleActorHpChange(actor, changes) {
 
   const role = tokenDoc.getFlag(MODULE_ID, "entityRole");
   if (role === "obstacle" || tokenDoc.getFlag(MODULE_ID, "mirageType") === "cloakedSpire") {
-    const lanes = getTokenOccupiedLanes(tokenDoc, scene.grid?.size ?? GRID_SIZE)
+    const lanes = getTokenOccupiedLanes(tokenDoc, scene.grid?.size ?? GRID_SIZE, getSceneRectOffset(scene))
       .map((l) => `Lane ${l + 1}`)
       .join("–");
     const name = tokenDoc.name;
