@@ -1,5 +1,5 @@
 export const MODULE_ID = "blizzard-sleighride";
-export const MODULE_VERSION = "0.1.5";
+export const MODULE_VERSION = "0.1.6";
 
 export const SCENE_WIDTH = 2500;
 export const SCENE_HEIGHT = 2500;
@@ -329,7 +329,7 @@ export const DEFAULT_ART_PATHS = Object.freeze({
   section3: `modules/${MODULE_ID}/assets/bg/section-3-heavy-storm.png`,
   transition4: `modules/${MODULE_ID}/assets/bg/transition-4-into-maelstrom.png`,
   section4: `modules/${MODULE_ID}/assets/bg/section-4-maelstrom-gauntlet.png`,
-  finalLanding: `modules/${MODULE_ID}/assets/bg/final-section-landing-pad.png`,
+  finalLanding: `modules/${MODULE_ID}/assets/bg/final-section-landing-pad-v2.png`,
 
   sleighBody: `modules/${MODULE_ID}/assets/vehicle/sleigh-compact-5seat-v2.png`,
   reindeerBase: `modules/${MODULE_ID}/assets/vehicle/reindeer-base-v2.png`,

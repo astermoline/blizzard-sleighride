@@ -34,7 +34,7 @@ A complete, standalone **Foundry VTT v14** & **`dnd5e` v6.1.2** module (`id: "bl
   6. `section-3-heavy-storm.png` (`2500×2500`, self-looping)
   7. `transition-4-into-maelstrom.png` (`2500×1250`, `S3 → S4`)
   8. `section-4-maelstrom-gauntlet.png` (`2500×2500`, self-looping)
-  9. `final-section-landing-pad.png` (`2500×2500`, smooth kinematic deceleration to `y = 0, speed = 0`)
+  9. `final-section-landing-pad-v2.png` (`2500×2500`, smooth kinematic deceleration to `y = 0, speed = 0`)
 - Uses `Math.round` + `1px` overlap guard to prevent WebGL subpixel seams.
 
 ### 2. 5 Flight Lanes, 3 Depth Bands, & Dynamic Storm Visibility

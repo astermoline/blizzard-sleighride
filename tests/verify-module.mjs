@@ -123,11 +123,16 @@ test("package_release.mjs emits versioned JS/CSS/HBS/v2-PNG archive with no unve
       `${MODULE_ID}/scripts/actor-blueprints-${MODULE_VERSION}.js`,
       `${MODULE_ID}/styles/module-${MODULE_VERSION}.css`,
       `${MODULE_ID}/templates/director-hud-${MODULE_VERSION}.hbs`,
+      `${MODULE_ID}/assets/bg/final-section-landing-pad-v2.png`,
       `${MODULE_ID}/assets/vehicle/sleigh-compact-5seat-v2.png`,
       `${MODULE_ID}/languages/en.json`
     ]) {
       assert.ok(entrySet.has(required), `module.zip missing ${required}`);
     }
+    assert.ok(
+      !entrySet.has(`${MODULE_ID}/assets/bg/final-section-landing-pad.png`),
+      "module.zip must not contain unversioned final-section-landing-pad.png"
+    );
     assert.ok(!entrySet.has(`${MODULE_ID}/scripts/module.js`), "module.zip must not contain unversioned module.js");
     assert.ok(!entrySet.has(`${MODULE_ID}/styles/module.css`), "module.zip must not contain unversioned module.css");
     assert.ok(!entrySet.has(`${MODULE_ID}/templates/director-hud.hbs`), "module.zip must not contain unversioned director-hud.hbs");
@@ -262,6 +267,43 @@ test("conveyor math: Final Landing Pad smoothly decelerates to speed=0 at y=0", 
   assert.equal(fStop.strips.length, 1);
   assert.equal(fStop.strips[0].tileKey, "finalLanding");
   assert.equal(fStop.strips[0].y, 0);
+});
+
+test("Final Landing Pad octagon encloses entire stationary sleigh, side-runner outriggers, and 9-reindeer team", () => {
+  assert.ok(
+    DEFAULT_ART_PATHS.finalLanding.endsWith("final-section-landing-pad-v2.png"),
+    "finalLanding must reference cache-busted final-section-landing-pad-v2.png"
+  );
+
+  const layout = computeVehicleTileLayout(2, { dasher: true, dancer: true, rudolph: true });
+  const cx = 1250;
+  const cy = 1810;
+  const innerApothem = 510 * Math.cos(Math.PI / 8);
+
+  const checkInsideOctagon = (label, tile) => {
+    const left = tile.x - tile.anchorX * tile.width;
+    const top = tile.y - tile.anchorY * tile.height;
+    const right = left + tile.width;
+    const bottom = top + tile.height;
+    for (const [x, y] of [
+      [left, top],
+      [right, top],
+      [left, bottom],
+      [right, bottom]
+    ]) {
+      const dx = Math.abs(x - cx);
+      const dy = Math.abs(y - cy);
+      assert.ok(dx <= innerApothem, `${label} corner (${x},${y}) exceeds octagon X apothem`);
+      assert.ok(dy <= innerApothem, `${label} corner (${x},${y}) exceeds octagon Y apothem`);
+      assert.ok((dx + dy) / Math.SQRT2 <= innerApothem, `${label} corner (${x},${y}) exceeds octagon diagonal edge`);
+    }
+  };
+
+  checkInsideOctagon("sleighBody", layout.sleigh);
+  assert.equal(layout.reindeer.length, 9);
+  for (const deer of layout.reindeer) {
+    checkInsideOctagon(deer.slotId, deer);
+  }
 });
 
 test("sleigh geometry: Combined Passenger Footprint, Lookout shift, Outrider toggle, & Batch Lane Shift", () => {

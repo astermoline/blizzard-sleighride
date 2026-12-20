@@ -271,6 +271,9 @@ export class BlizzardDirectorHUD extends HandlebarsApplicationMixin(ApplicationV
     const next = buildQueuedTransitionState(conveyor, Date.now());
     if (!next) return;
     await scene.setFlag(MODULE_ID, "conveyor", next);
+    if (next.queuedNextStage === STAGES.FINAL_LANDING && encounter.laneIndex !== 2) {
+      await shiftSleighLane(scene, 2 - encounter.laneIndex);
+    }
 
     const destMeta = STAGE_META[next.queuedNextStage];
     ui.notifications.info(`Queued seamless transition into ${destMeta?.label ?? next.queuedNextStage}!`);

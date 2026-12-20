@@ -494,12 +494,13 @@ def build_transition_1_snowglobe(s1: Image.Image) -> Image.Image:
 def build_final_landing_pad(s4: Image.Image) -> Image.Image:
     """
     Final Section: Ice Castle Landing Pad (2500x2500).
-    Bottom (y=2499) == Top(S4). Top emerges onto a crystalline octagonal Landing Pad
-    outside the Snow Queen's Ice Castle.
+    Bottom (y=2499) == Top(S4). Stop position (y=0) places the stationary sleigh
+    (rows 19..21, y=1900..2200) and all 9 hitched reindeer (rows 14..18, y=1400..1900)
+    squarely inside the Grand Octagonal Crystal Landing Pad centered at (1250, 1810),
+    with a crystalline Honor Causeway leading north to the Castle's Grand Staircase.
     """
     s4_arr = np.array(s4.convert("RGB"), dtype=np.float32)
 
-    # Build calm crystalline twilight sky / glacial plateau at top, blending into S4 at bottom
     wh = WORK_W
     ice_noise = periodic_fbm(WORK_W, wh, 901, [(2.0, 2, 0.8), (5.0, 4, 0.45), (10.0, 7, 0.25)])
     castle_bg = lerp_rgb((22, 40, 74), (92, 138, 186), ice_noise)
@@ -508,56 +509,65 @@ def build_final_landing_pad(s4: Image.Image) -> Image.Image:
     )
     castle_arr = np.array(castle_img, dtype=np.float32)
 
-    # Blend smoothly into S4 maelstrom across bottom 28% (y=1750..2500)
+    # Blend into S4 maelstrom strictly near the bottom cliff abyss (y=2250..2500)
     y_norm = np.linspace(0.0, 1.0, H_FULL, dtype=np.float32)[:, None]
-    blend = quintic(np.clip((y_norm - 0.68) / 0.27, 0.0, 1.0))[..., None]
+    blend = quintic(np.clip((y_norm - 0.90) / 0.09, 0.0, 1.0))[..., None]
     out = castle_arr * (1.0 - blend) + s4_arr * blend
 
     base = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
     overlay = Image.new("RGBA", (W, H_FULL), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
-    # Glacial cliff plateau spanning top half down to y=1780
+    # Glacial cliff plateau extending down to y=2395 (well south of sleigh rear at y=2200)
     plateau_pts = [
-        (0, 0), (W, 0), (W, 1520), (2220, 1690), (1900, 1790),
-        (1600, 1840), (900, 1840), (600, 1790), (280, 1690), (0, 1520),
+        (0, 0), (W, 0), (W, 2140), (2220, 2275), (1900, 2355),
+        (1600, 2395), (900, 2395), (600, 2355), (280, 2275), (0, 2140),
     ]
     draw.polygon(plateau_pts, fill=(186, 218, 242, 238), outline=(235, 248, 255, 255))
 
-    # Grand Snow Queen's Ice Castle bastion & crystal staircases at top (y=0..560)
-    draw.rectangle([0, 0, W, 380], fill=(122, 168, 212, 255), outline=(225, 246, 255, 255), width=6)
-    # Castle towers flanking the central gate
-    for cx, cy, r in [(420, 320, 160), (920, 340, 130), (1580, 340, 130), (2080, 320, 160)]:
+    # Crystalline Honor Causeway linking the Octagon Landing Pad north to the Castle Staircase
+    draw.rectangle([1010, 620, 1490, 1300], fill=(208, 234, 252, 252), outline=(240, 252, 255, 255), width=5)
+    draw.rectangle([1055, 620, 1445, 1300], fill=(224, 243, 254, 252), outline=(130, 184, 228, 255), width=3)
+    for py in range(700, 1280, 100):
+        draw.line([(1058, py), (1442, py)], fill=(154, 202, 238, 245), width=3)
+
+    for lx in (960, 1540):
+        for ly in (750, 950, 1150):
+            draw.ellipse([lx - 34, ly - 34, lx + 34, ly + 34], fill=(150, 232, 255, 245))
+            draw.ellipse([lx - 18, ly - 18, lx + 18, ly + 18], fill=(225, 252, 255, 255), outline=(74, 142, 198, 255), width=3)
+
+    # Grand Snow Queen's Ice Castle bastion & crystal staircases at top (y=0..640)
+    draw.rectangle([0, 0, W, 410], fill=(122, 168, 212, 255), outline=(225, 246, 255, 255), width=6)
+    for tcx, tcy, r in [(420, 350, 165), (900, 375, 135), (1600, 375, 135), (2080, 350, 165)]:
         oct_pts = [
-            (cx + math.cos(math.pi / 8 + i * math.pi / 4) * r, cy + math.sin(math.pi / 8 + i * math.pi / 4) * r)
+            (tcx + math.cos(math.pi / 8 + i * math.pi / 4) * r, tcy + math.sin(math.pi / 8 + i * math.pi / 4) * r)
             for i in range(8)
         ]
         draw.polygon(oct_pts, fill=(154, 206, 242, 255), outline=(240, 252, 255, 255))
         inner = [
-            (cx + math.cos(math.pi / 8 + i * math.pi / 4) * r * 0.55, cy + math.sin(math.pi / 8 + i * math.pi / 4) * r * 0.55)
+            (tcx + math.cos(math.pi / 8 + i * math.pi / 4) * r * 0.55, tcy + math.sin(math.pi / 8 + i * math.pi / 4) * r * 0.55)
             for i in range(8)
         ]
         draw.polygon(inner, fill=(214, 242, 255, 255), outline=(100, 160, 210, 255))
 
-    # Grand central ice staircase leading into castle archway
-    for step in range(8):
-        sy = 260 + step * 34
+    for step in range(10):
+        sy = 290 + step * 35
         sw = 420 + step * 26
-        shade = 205 + step * 5
+        shade = 200 + step * 5
         draw.rectangle(
-            [1250 - sw // 2, sy, 1250 + sw // 2, sy + 32],
-            fill=(shade, min(255, shade + 24), 255, 255),
+            [1250 - sw // 2, sy, 1250 + sw // 2, sy + 33],
+            fill=(min(255, shade), min(255, shade + 24), 255, 255),
             outline=(110, 162, 208, 255),
             width=3,
         )
 
-    # Grand Octagonal Crystal Landing Pad centered at (1250, 1180)
-    cx, cy = 1250, 1180
+    # Grand Octagonal Crystal Landing Pad centered at (1250, 1810) -> spans y=1274..2346
+    cx, cy = 1250, 1810
     for rad, fill, outline in [
-        (560, (142, 192, 232, 255), (235, 250, 255, 255)),
-        (490, (186, 224, 248, 255), (102, 154, 202, 255)),
-        (360, (214, 238, 252, 255), (120, 185, 232, 255)),
-        (190, (162, 215, 248, 255), (255, 255, 255, 255)),
+        (580, (142, 192, 232, 255), (235, 250, 255, 255)),
+        (510, (186, 224, 248, 255), (102, 154, 202, 255)),
+        (380, (214, 238, 252, 255), (120, 185, 232, 255)),
+        (200, (162, 215, 248, 255), (255, 255, 255, 255)),
     ]:
         pts = [
             (cx + math.cos(math.pi / 8 + i * math.pi / 4) * rad, cy + math.sin(math.pi / 8 + i * math.pi / 4) * rad)
@@ -565,27 +575,26 @@ def build_final_landing_pad(s4: Image.Image) -> Image.Image:
         ]
         draw.polygon(pts, fill=fill, outline=outline)
 
-    # Glowing snowflake rune inlaid in the landing pad center
     for i in range(8):
         ang = i * math.pi / 4
-        x1 = cx + math.cos(ang) * 440
-        y1 = cy + math.sin(ang) * 440
+        x1 = cx + math.cos(ang) * 460
+        y1 = cy + math.sin(ang) * 460
         draw.line([(cx, cy), (x1, y1)], fill=(96, 178, 235, 210), width=6)
 
-    # Beacon braziers & landing guide lights around the pad perimeter
+    # Separate overlay for translucent brazier halos & approach threshold ramp
+    glow_ov = Image.new("RGBA", (W, H_FULL), (0, 0, 0, 0))
+    gdraw = ImageDraw.Draw(glow_ov)
     for i in range(8):
         ang = math.pi / 8 + i * math.pi / 4
-        bx = cx + math.cos(ang) * 525
-        by = cy + math.sin(ang) * 525
-        draw.ellipse([bx - 44, by - 44, bx + 44, by + 44], fill=(120, 228, 255, 85))
-        draw.ellipse([bx - 22, by - 22, bx + 22, by + 22], fill=(215, 250, 255, 235), outline=(60, 130, 190, 255), width=3)
+        bx = cx + math.cos(ang) * 545
+        by = cy + math.sin(ang) * 545
+        gdraw.ellipse([bx - 44, by - 44, bx + 44, by + 44], fill=(120, 228, 255, 85))
+        gdraw.ellipse([bx - 22, by - 22, bx + 22, by + 22], fill=(215, 250, 255, 240), outline=(60, 130, 190, 255), width=3)
 
-    # Approach runway stone strip leading onto the pad from the maelstrom
-    draw.rectangle([1040, 1650, 1460, 1900], fill=(158, 198, 232, 215), outline=(235, 248, 255, 235), width=5)
+    gdraw.rectangle([1040, 2315, 1460, 2420], fill=(158, 198, 232, 230), outline=(235, 248, 255, 245), width=5)
 
-    comp = Image.alpha_composite(base, overlay).convert("RGB")
+    comp = Image.alpha_composite(Image.alpha_composite(base, overlay), glow_ov).convert("RGB")
     arr = np.array(comp, dtype=np.float32)
-    # Pixel-exact lock at bottom edge (y=2499) to Top(S4)
     collar = 16
     for i in range(collar):
         w_b = (1.0 - i / collar) ** 2
@@ -1058,7 +1067,7 @@ def main() -> None:
         "section3": "section-3-heavy-storm.png",
         "transition4": "transition-4-into-maelstrom.png",
         "section4": "section-4-maelstrom-gauntlet.png",
-        "finalLanding": "final-section-landing-pad.png",
+        "finalLanding": "final-section-landing-pad-v2.png",
     }
     print("\nSaving 9 background tiles...")
     for key, fname in bg_files.items():

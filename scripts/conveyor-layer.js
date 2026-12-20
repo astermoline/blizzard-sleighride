@@ -15,6 +15,7 @@ import {
 } from "./constants.js";
 import { evaluateConveyorFrame } from "./conveyor-math.js";
 import { getArtPath } from "./settings.js";
+import { getEncounterState, shiftSleighLane } from "./sleigh-controller.js";
 import { isPartyRideableToken, isTokenAttachedToSleigh } from "./sleigh-geometry.js";
 
 const BG_TILE_KEYS = [
@@ -325,6 +326,10 @@ export class BlizzardConveyorLayer {
           transitionCycleAnchor: null,
           landed: true
         });
+        const enc = getEncounterState(this.scene);
+        if (enc.laneIndex !== 2) {
+          await shiftSleighLane(this.scene, 2 - enc.laneIndex);
+        }
         ui.notifications?.info("Blizzard Sleighride: Touchdown on the Snow Queen's Ice Castle Landing Pad!");
       } else {
         const isLaunch = a.fromStage === STAGES.TRANSITION_1 && !a.transitionStage;

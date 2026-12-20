@@ -1,4 +1,4 @@
-import { MODULE_ID, MODULE_VERSION } from "./constants.js";
+import { MODULE_ID, MODULE_VERSION, STAGES } from "./constants.js";
 import { BlizzardConveyorLayer } from "./conveyor-layer.js";
 import { BlizzardDirectorHUD } from "./director-hud.js";
 import {
@@ -16,6 +16,8 @@ import {
   activateCurrentSceneAsSleighride,
   autoSeatPartyTokens,
   createEncounterScene,
+  getConveyorState,
+  getEncounterState,
   handleTokenPositionChange,
   shiftSleighLane,
   syncPartyAttachmentFlags,
@@ -121,6 +123,11 @@ Hooks.once("ready", () => {
 Hooks.on("canvasReady", async (canvasInstance) => {
   const scene = canvasInstance?.scene ?? canvas.scene;
   if (game.user?.isGM && scene?.getFlag(MODULE_ID, "active")) {
+    const conveyor = getConveyorState(scene);
+    const encounter = getEncounterState(scene);
+    if ((conveyor.landed || conveyor.currentStage === STAGES.FINAL_LANDING) && encounter.laneIndex !== 2) {
+      await shiftSleighLane(scene, 2 - encounter.laneIndex);
+    }
     await syncVehicleAndHarnessTiles(scene);
     await syncPartyAttachmentFlags(scene);
     await ensureEncounterActors(scene);
